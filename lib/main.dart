@@ -14,7 +14,8 @@ Future<void> main() async {
 }
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({super.key, required this.onToggleTheme});
+  final VoidCallback onToggleTheme;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +39,7 @@ class AuthGate extends StatelessWidget {
         }
         return snapshot.data == null
             ? const AuthPage()
-            : MainShell(onToggleTheme: () {});
+            : MainShell(onToggleTheme: onToggleTheme);
       },
     );
   }
@@ -296,7 +297,7 @@ class _FriendsBookAppState extends State<FriendsBookApp> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         ),
       ),
-      home: const AuthGate(),
+      home: AuthGate(onToggleTheme: _toggleTheme),
     );
   }
 }
