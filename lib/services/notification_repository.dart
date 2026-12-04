@@ -7,6 +7,7 @@ class AppNotification {
     required this.body,
     required this.type,
     this.createdAt,
+    this.read = false,
   });
 
   final String id;
@@ -14,6 +15,7 @@ class AppNotification {
   final String body;
   final String type;
   final DateTime? createdAt;
+  final bool read;
 
   factory AppNotification.fromDocument(
     QueryDocumentSnapshot<Map<String, dynamic>> doc,
@@ -25,6 +27,7 @@ class AppNotification {
       body: data['body'] as String? ?? '',
       type: data['type'] as String? ?? 'update',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      read: data['read'] as bool? ?? false,
     );
   }
 }
