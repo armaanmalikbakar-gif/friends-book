@@ -442,7 +442,12 @@ class _MainShellState extends State<MainShell> {
     ];
 
     return Scaffold(
-      body: SafeArea(child: pages[_index]),
+      body: SafeArea(
+        child: IndexedStack(
+          index: _index,
+          children: pages,
+        ),
+      ),
       floatingActionButton: _index == 0
           ? FloatingActionButton(
               onPressed: _showComposer,
