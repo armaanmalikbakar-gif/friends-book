@@ -12,6 +12,7 @@ import 'services/friend_repository.dart';
 import 'services/chat_repository.dart';
 import 'services/notification_repository.dart';
 import 'services/media_storage_service.dart';
+import 'services/comment_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -789,6 +790,20 @@ class CloudPostCard extends StatelessWidget {
                           icon: Icon(liked ? Icons.favorite : Icons.favorite_border),
                           label: Text(post.likeCount.toString()),
                         ),
+                        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                          stream: FirebaseFirestore.instance.collection('posts')
+                              .doc(post.id).collection('comments').snapshots(),
+                          builder: (context, comments) {
+                            final count = comments.data?.docs.length ?? 0;
+                            return TextButton.icon(
+                              onPressed: () => Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => CommentsPage(postId: post.id),
+                              )),
+                              icon: const Icon(Icons.mode_comment_outlined),
+                              label: Text(count.toString()),
+                            );
+                          },
+                        ),
                       ],
                     );
                   },
@@ -1376,6 +1391,118 @@ class MessagesPage extends StatelessWidget {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class CommentsPage extends StatefulWidget {
+  const CommentsPage({super.key, required this.postId});
+  final String postId;
+
+  @override
+  State<CommentsPage> createState() => _CommentsPageState();
+}
+
+class _CommentsPageState extends State<CommentsPage> {
+  final _controller = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _controller.text.trim().isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await CommentRepository().addComment(
+        postId: widget.postId,
+        authorId: user.uid,
+        text: _controller.text,
+      );
+      _controller.clear();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Comment could not be added. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Comments')),
+      body: Column(
+        children: [
+          Expanded(
+            child: StreamBuilder<List<PostComment>>(
+              stream: CommentRepository().watchComments(widget.postId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const Center(child: Text('Could not load comments.'));
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final comments = snapshot.data ?? const <PostComment>[];
+                if (comments.isEmpty) return const Center(child: Text('Be the first to comment.'));
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: comments.length,
+                  itemBuilder: (context, index) {
+                    final comment = comments[index];
+                    return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      future: FirebaseFirestore.instance.collection('users').doc(comment.authorId).get(),
+                      builder: (context, profile) {
+                        final name = profile.data?.data()?['displayName'] as String? ?? 'Friends Book member';
+                        return ListTile(
+                          leading: Avatar(initials: name.isEmpty ? 'F' : name[0].toUpperCase()),
+                          title: Text(name),
+                          subtitle: Text(comment.text),
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      maxLength: 2000,
+                      maxLines: 3,
+                      minLines: 1,
+                      decoration: const InputDecoration(
+                        hintText: 'Write a comment',
+                        border: OutlineInputBorder(),
+                        counterText: '',
+                      ),
+                      onSubmitted: (_) => _send(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _sending ? null : _send,
+                    icon: const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
