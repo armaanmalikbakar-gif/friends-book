@@ -17,6 +17,11 @@ import 'services/media_storage_service.dart';
 import 'services/comment_repository.dart';
 import 'services/push_notification_service.dart';
 
+// Keep screens safe in widget tests and offline preview shells where Firebase
+// has not been initialized yet.
+User? get currentUserOrNull =>
+    Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
@@ -347,7 +352,7 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _registerPushToken() async {
     if (Firebase.apps.isEmpty) return;
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null) return;
     try {
       final messaging = PushNotificationService();
@@ -402,7 +407,7 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _addPost(String text, {String? mediaUrl}) async {
     if (text.trim().isEmpty && (mediaUrl == null || mediaUrl.isEmpty)) return;
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (_feedStream != null && user != null) {
       await PostRepository().createPost(authorId: user.uid, text: text, mediaUrl: mediaUrl);
       if (mounted) setState(() => _index = 0);
@@ -528,7 +533,7 @@ class _MainShellState extends State<MainShell> {
     final image = result['image'] as XFile?;
     String? mediaUrl;
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = currentUserOrNull;
       if (image != null && user != null) {
         mediaUrl = await MediaStorageService().uploadPostMedia(
           userId: user.uid,
@@ -740,7 +745,7 @@ class CloudPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
+    final userId = currentUserOrNull?.uid;
     final likeRef = FirebaseFirestore.instance.collection('posts').doc(post.id)
         .collection('likes').doc(userId ?? '_signed_out');
     return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -946,7 +951,7 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Future<void> _sendRequest(String targetUid) async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null || _sending) return;
     setState(() => _sending = true);
     try {
@@ -969,7 +974,7 @@ class _ExplorePageState extends State<ExplorePage> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     return PageScaffold(
       title: 'Explore',
       subtitle: 'Find people and grow your circle.',
@@ -1039,7 +1044,7 @@ class FriendsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null) {
       return const PageScaffold(
         title: 'Friends',
@@ -1158,7 +1163,7 @@ class NotificationsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null) {
       return const PageScaffold(
         title: 'Notifications',
@@ -1220,7 +1225,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _saving = false;
 
   Future<void> _editProfile(Map<String, dynamic> profile) async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null) return;
     final name = TextEditingController(text: profile['displayName'] as String? ?? user.displayName ?? '');
     final bio = TextEditingController(text: profile['bio'] as String? ?? '');
@@ -1284,7 +1289,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _changePhoto() async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null) return;
     final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
     if (image == null) return;
@@ -1311,7 +1316,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null) {
       return const PageScaffold(
         title: 'Your profile',
@@ -1394,7 +1399,7 @@ class MessagesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null) {
       return const Scaffold(body: Center(child: Text('Sign in to view messages.')));
     }
@@ -1465,7 +1470,7 @@ class _CommentsPageState extends State<CommentsPage> {
   }
 
   Future<void> _send() async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     if (user == null || _controller.text.trim().isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
@@ -1585,7 +1590,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _send() async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     final text = _controller.text.trim();
     if (user == null || text.isEmpty || _sending) return;
     setState(() => _sending = true);
@@ -1609,7 +1614,7 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentUserOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: Column(
