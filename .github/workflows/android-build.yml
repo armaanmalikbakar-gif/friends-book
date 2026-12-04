@@ -65,6 +65,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate Friends Book launcher icons
+        run: dart run flutter_launcher_icons
+
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
 
