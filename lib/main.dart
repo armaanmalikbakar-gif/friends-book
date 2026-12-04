@@ -117,9 +117,16 @@ class _AuthPageState extends State<AuthPage> {
         );
       }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _authError(e.code));
-    } catch (_) {
-      setState(() => _error = 'Account setup could not be completed. Please try again.');
+      if (mounted) setState(() => _error = _authError(e.code));
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        final detail = e.code == 'permission-denied'
+            ? 'Firebase database access is blocked. Firestore rules need to be published.'
+            : 'Firebase error: ${e.code}. Please check the Firebase project settings.';
+        setState(() => _error = detail);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Account setup failed (${e.runtimeType}). Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
