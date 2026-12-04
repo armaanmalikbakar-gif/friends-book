@@ -17,7 +17,7 @@ Friends Book is an Android-first social networking app built with Flutter. iPhon
 - Real-time one-to-one text conversations and message history.
 - In-app notifications for friend requests and accepted requests.
 - Profile name, bio, and photo editing.
-- Initial Firestore and Storage security rules, including recipient-scoped notifications and comment access.
+- Firestore and Storage security rules for the implemented collections; these still require emulator/security-rule tests and production review.
 - GitHub Actions workflow that generates the Android runner, runs analysis and widget tests, builds a release APK, and uploads the APK as an artifact.
 
 ## Firebase console setup required
@@ -36,14 +36,14 @@ The Android build workflow uses the registered Android app configuration and cre
 
 This repository is still an active MVP build, not a finished public social network. The following work remains:
 
-- Replace sample feed, Explore, Friends, Alerts and Messages content with live Firestore data.
-- Complete friend requests, real-time conversations and message notifications.
-- Complete photo selection, upload, profile editing and post media display.
-- Add story creation/viewing, comments, saved posts and search.
-- Add user blocking, reporting, moderation workflows, rate limits and abuse prevention.
+- Remove the local demo feed fallback and complete profile discovery, friend-state indicators, and account privacy controls.
+- Verify accepted-friend-only conversation creation and add message safety/report/block workflows.
+- Add story creation/viewing, saved posts, and richer discovery.
+- Add trusted server-side push delivery; current notifications are in-app and device-token registration only.
+- Add moderation/admin workflows, rate limits, spam prevention, and account deletion/data export.
 - Add account deletion and data export.
-- Review Firestore/Storage rules against every implemented operation and deploy them to Firebase.
-- Complete Android device testing, release signing, privacy disclosures and store-readiness checks.
+- Review and deploy Firestore/Storage rules to Firebase after emulator tests.
+- Complete Android device testing, production release signing, privacy disclosures, age-appropriate safety/moderation, and store-readiness checks.
 - Configure iOS separately before beginning the iPhone release.
 
 Do not publish the app until the remaining backend, safety, privacy and device-testing work is complete.
