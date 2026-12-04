@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'notification_repository.dart';
 
 class FriendRequestRecord {
   const FriendRequestRecord({
@@ -68,12 +69,20 @@ class FriendRepository {
         .limit(1)
         .get();
     if (existing.docs.isNotEmpty) return;
-    await _requests.add({
+    final request = await _requests.add({
       'fromUid': fromUid,
       'toUid': toUid,
       'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });
+    await NotificationRepository(firestore: _firestore).create(
+      recipientUid: toUid,
+      actorUid: fromUid,
+      title: 'New friend request',
+      body: 'Someone wants to connect with you.',
+      type: 'friend_request',
+      targetId: request.id,
+    );
   }
 
   Future<void> respond({
@@ -83,9 +92,23 @@ class FriendRepository {
     if (status != 'accepted' && status != 'declined') {
       throw ArgumentError('Invalid friend request response.');
     }
-    await _requests.doc(requestId).update({
+    final requestRef = _requests.doc(requestId);
+    final request = await requestRef.get();
+    if (!request.exists || request.data()?['toUid'] == null) return;
+    final data = request.data()!;
+    await requestRef.update({
       'status': status,
       'respondedAt': FieldValue.serverTimestamp(),
     });
+    if (status == 'accepted') {
+      await NotificationRepository(firestore: _firestore).create(
+        recipientUid: data['fromUid'] as String,
+        actorUid: data['toUid'] as String,
+        title: 'Friend request accepted',
+        body: 'Your friend request was accepted.',
+        type: 'friend_accepted',
+        targetId: requestId,
+      );
+    }
   }
 }
