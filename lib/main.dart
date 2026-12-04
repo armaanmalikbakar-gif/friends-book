@@ -148,6 +148,10 @@ class _AuthPageState extends State<AuthPage> {
         return 'Network problem. Check your internet connection.';
       case 'too-many-requests':
         return 'Too many attempts. Please wait and try again later.';
+      case 'operation-not-allowed':
+        return 'Email/password sign-in is not enabled in Firebase Authentication.';
+      case 'app-not-authorized':
+        return 'This Android app is not authorized in the Firebase project.';
       default:
         return 'Could not complete sign in. Please try again.';
     }
