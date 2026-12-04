@@ -1,0 +1,587 @@
+import 'package:flutter/material.dart';
+
+void main() {
+  runApp(const FriendsBookApp());
+}
+
+class FriendsBookApp extends StatefulWidget {
+  const FriendsBookApp({super.key});
+
+  @override
+  State<FriendsBookApp> createState() => _FriendsBookAppState();
+}
+
+class _FriendsBookAppState extends State<FriendsBookApp> {
+  ThemeMode _themeMode = ThemeMode.light;
+
+  void _toggleTheme() {
+    setState(() {
+      _themeMode =
+          _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const seed = Color(0xFF536477);
+    return MaterialApp(
+      title: 'Friends Book',
+      debugShowCheckedModeBanner: false,
+      themeMode: _themeMode,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: Brightness.light,
+          surface: const Color(0xFFF5F6F8),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF5F6F8),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF5F6F8),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        cardTheme: CardTheme(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: Brightness.dark,
+        ),
+        cardTheme: CardTheme(
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
+      ),
+      home: MainShell(onToggleTheme: _toggleTheme),
+    );
+  }
+}
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key, required this.onToggleTheme});
+  final VoidCallback onToggleTheme;
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _index = 0;
+  final List<Post> _posts = [
+    Post(
+      name: 'Aarav Sharma',
+      handle: '@aarav.sharma',
+      time: '12 min ago',
+      text: 'A quiet morning, a fresh start. Hope everyone has a wonderful day.',
+      initials: 'AS',
+      likes: 128,
+      comments: 18,
+    ),
+    Post(
+      name: 'Meher Khan',
+      handle: '@meher.k',
+      time: '1 hr ago',
+      text: 'Collect moments, not things. What made you smile today?',
+      initials: 'MK',
+      likes: 86,
+      comments: 12,
+    ),
+  ];
+
+  void _addPost(String text) {
+    if (text.trim().isEmpty) return;
+    setState(() {
+      _posts.insert(
+        0,
+        Post(
+          name: 'You',
+          handle: '@your.profile',
+          time: 'Just now',
+          text: text.trim(),
+          initials: 'Y',
+          likes: 0,
+          comments: 0,
+        ),
+      );
+      _index = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      HomePage(posts: _posts, onCreatePost: _showComposer),
+      const ExplorePage(),
+      const FriendsPage(),
+      const NotificationsPage(),
+      const ProfilePage(),
+    ];
+
+    return Scaffold(
+      body: SafeArea(child: pages[_index]),
+      floatingActionButton: _index == 0
+          ? FloatingActionButton(
+              onPressed: _showComposer,
+              child: const Icon(Icons.add),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (value) => setState(() => _index = value),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Explore'),
+          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Friends'),
+          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Alerts'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showComposer() async {
+    final controller = TextEditingController();
+    final text = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 12,
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Create a post', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLines: 5,
+              minLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'What would you like to share?',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(sheetContext, controller.text),
+                child: const Text('Share post'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (text != null) _addPost(text);
+  }
+}
+
+class Post {
+  Post({
+    required this.name,
+    required this.handle,
+    required this.time,
+    required this.text,
+    required this.initials,
+    required this.likes,
+    required this.comments,
+  });
+
+  final String name;
+  final String handle;
+  final String time;
+  final String text;
+  final String initials;
+  int likes;
+  final int comments;
+  bool liked = false;
+}
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key, required this.posts, required this.onCreatePost});
+  final List<Post> posts;
+  final VoidCallback onCreatePost;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      slivers: [
+        SliverAppBar(
+          floating: true,
+          title: const Text('Friends Book', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+          actions: [
+            IconButton(
+              tooltip: 'Messages',
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessagesPage())),
+              icon: const Icon(Icons.chat_bubble_outline),
+            ),
+            IconButton(
+              tooltip: 'Toggle theme',
+              onPressed: () {
+                final state = context.findAncestorStateOfType<_MainShellState>();
+                state?.widget.onToggleTheme();
+              },
+              icon: const Icon(Icons.contrast_outlined),
+            ),
+            const SizedBox(width: 6),
+          ],
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Your circle', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 94,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: const [
+                      StoryBubble(name: 'Your story', initials: '+', isAdd: true),
+                      StoryBubble(name: 'Aarav', initials: 'AS'),
+                      StoryBubble(name: 'Meher', initials: 'MK'),
+                      StoryBubble(name: 'Kabir', initials: 'KS'),
+                      StoryBubble(name: 'Zoya', initials: 'Z'),
+                      StoryBubble(name: 'Ishaan', initials: 'I'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: onCreatePost,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Avatar(initials: 'Y', size: 42),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text('Share something with friends...', style: Theme.of(context).textTheme.bodyMedium)),
+                          const Icon(Icons.add_circle_outline),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => PostCard(post: posts[index]),
+            childCount: posts.length,
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 90)),
+      ],
+    );
+  }
+}
+
+class StoryBubble extends StatelessWidget {
+  const StoryBubble({super.key, required this.name, required this.initials, this.isAdd = false});
+  final String name;
+  final String initials;
+  final bool isAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 72,
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: isAdd ? Theme.of(context).dividerColor : Theme.of(context).colorScheme.primary, width: 2),
+            ),
+            child: Avatar(initials: initials, size: 52, muted: isAdd),
+          ),
+          const SizedBox(height: 5),
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+        ],
+      ),
+    );
+  }
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar({super.key, required this.initials, this.size = 44, this.muted = false});
+  final String initials;
+  final double size;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: muted ? Theme.of(context).colorScheme.surfaceContainerHighest : Theme.of(context).colorScheme.primaryContainer,
+      child: Text(initials, style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onPrimaryContainer)),
+    );
+  }
+}
+
+class PostCard extends StatefulWidget {
+  const PostCard({super.key, required this.post});
+  final Post post;
+
+  @override
+  State<PostCard> createState() => _PostCardState();
+}
+
+class _PostCardState extends State<PostCard> {
+  @override
+  Widget build(BuildContext context) {
+    final post = widget.post;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Avatar(initials: post.initials),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(post.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('${post.handle} · ${post.time}', style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+                IconButton(onPressed: () {}, icon: const Icon(Icons.more_horiz)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(post.text, style: Theme.of(context).textTheme.bodyLarge),
+            const SizedBox(height: 16),
+            Divider(color: Theme.of(context).dividerColor.withValues(alpha: 0.5)),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    post.liked = !post.liked;
+                    post.likes += post.liked ? 1 : -1;
+                  }),
+                  icon: Icon(post.liked ? Icons.favorite : Icons.favorite_border, color: post.liked ? Colors.redAccent : null),
+                  label: Text('${post.likes}'),
+                ),
+                TextButton.icon(onPressed: () {}, icon: const Icon(Icons.mode_comment_outlined), label: Text('${post.comments}')),
+                const Spacer(),
+                IconButton(onPressed: () {}, icon: const Icon(Icons.share_outlined)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ExplorePage extends StatelessWidget {
+  const ExplorePage({super.key});
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    title: 'Explore',
+    subtitle: 'Find people and topics worth following.',
+    child: Column(
+      children: [
+        const TextField(decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search people, posts and topics', border: OutlineInputBorder())),
+        const SizedBox(height: 20),
+        const SectionHeading('Suggested for you'),
+        const SuggestionTile(initials: 'RK', name: 'Riya Kapoor', detail: '12 mutual friends'),
+        const SuggestionTile(initials: 'AH', name: 'Ayaan Hussain', detail: '8 mutual friends'),
+        const SuggestionTile(initials: 'SP', name: 'Sara Patel', detail: '6 mutual friends'),
+      ],
+    ),
+  );
+}
+
+class FriendsPage extends StatelessWidget {
+  const FriendsPage({super.key});
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    title: 'Friends',
+    subtitle: 'Keep up with the people in your circle.',
+    child: Column(
+      children: const [
+        SectionHeading('Friend requests'),
+        SuggestionTile(initials: 'NA', name: 'Noor Ahmed', detail: 'Wants to connect', actionLabel: 'Confirm'),
+        SuggestionTile(initials: 'VM', name: 'Vivaan Mehta', detail: 'Wants to connect', actionLabel: 'Confirm'),
+        SizedBox(height: 18),
+        SectionHeading('People you may know'),
+        SuggestionTile(initials: 'TD', name: 'Tara Das', detail: '3 mutual friends'),
+      ],
+    ),
+  );
+}
+
+class NotificationsPage extends StatelessWidget {
+  const NotificationsPage({super.key});
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    title: 'Notifications',
+    subtitle: 'Updates from your Friends Book circle.',
+    child: Column(
+      children: const [
+        NotificationTile(icon: Icons.favorite_outline, title: 'Meher liked your post', time: '10 minutes ago'),
+        NotificationTile(icon: Icons.person_add_alt, title: 'Aarav sent you a friend request', time: '1 hour ago'),
+        NotificationTile(icon: Icons.mode_comment_outlined, title: 'Kabir commented on a post', time: 'Yesterday'),
+      ],
+    ),
+  );
+}
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    title: 'Your profile',
+    subtitle: 'Make your profile yours.',
+    child: Column(
+      children: [
+        const SizedBox(height: 12),
+        const Avatar(initials: 'Y', size: 88),
+        const SizedBox(height: 12),
+        Text('Your Name', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        Text('@your.profile', style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: 18),
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            StatItem(value: '0', label: 'Posts'),
+            StatItem(value: '0', label: 'Friends'),
+            StatItem(value: '0', label: 'Photos'),
+          ],
+        ),
+        const SizedBox(height: 24),
+        const ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit profile'), trailing: Icon(Icons.chevron_right)),
+        const ListTile(leading: Icon(Icons.bookmark_border), title: Text('Saved posts'), trailing: Icon(Icons.chevron_right)),
+        const ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings and privacy'), trailing: Icon(Icons.chevron_right)),
+      ],
+    ),
+  );
+}
+
+class MessagesPage extends StatelessWidget {
+  const MessagesPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Messages')),
+    body: ListView(
+      children: const [
+        SuggestionTile(initials: 'AS', name: 'Aarav Sharma', detail: 'Active recently'),
+        SuggestionTile(initials: 'MK', name: 'Meher Khan', detail: 'Sent you a message'),
+        SuggestionTile(initials: 'KS', name: 'Kabir Singh', detail: 'Active yesterday'),
+      ],
+    ),
+  );
+}
+
+class PageScaffold extends StatelessWidget {
+  const PageScaffold({super.key, required this.title, required this.subtitle, required this.child});
+  final String title;
+  final String subtitle;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverAppBar(floating: true, title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold))),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 20),
+              child,
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class SectionHeading extends StatelessWidget {
+  const SectionHeading(this.title, {super.key});
+  final String title;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Align(alignment: Alignment.centerLeft, child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))),
+  );
+}
+
+class SuggestionTile extends StatelessWidget {
+  const SuggestionTile({super.key, required this.initials, required this.name, required this.detail, this.actionLabel = 'Add'});
+  final String initials;
+  final String name;
+  final String detail;
+  final String actionLabel;
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(
+      leading: Avatar(initials: initials),
+      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(detail),
+      trailing: FilledButton.tonal(onPressed: () {}, child: Text(actionLabel)),
+    ),
+  );
+}
+
+class NotificationTile extends StatelessWidget {
+  const NotificationTile({super.key, required this.icon, required this.title, required this.time});
+  final IconData icon;
+  final String title;
+  final String time;
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(
+      leading: CircleAvatar(child: Icon(icon)),
+      title: Text(title),
+      subtitle: Text(time),
+    ),
+  );
+}
+
+class StatItem extends StatelessWidget {
+  const StatItem({super.key, required this.value, required this.label});
+  final String value;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(value, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
+}
