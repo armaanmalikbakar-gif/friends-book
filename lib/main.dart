@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'firebase_options.dart';
 import 'services/post_repository.dart';
 import 'services/friend_repository.dart';
+import 'services/chat_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1005,7 +1006,22 @@ class FriendsPage extends StatelessWidget {
                         child: ListTile(
                           leading: Avatar(initials: name.isEmpty ? 'F' : name[0].toUpperCase()),
                           title: Text(name),
-                          subtitle: const Text('Connected'),
+                          subtitle: const Text('Connected · Tap to message'),
+                          onTap: () async {
+                            final conversationId = await ChatRepository().openConversation(
+                              currentUid: user.uid,
+                              otherUid: friendUid,
+                            );
+                            if (context.mounted) {
+                              Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => ChatPage(
+                                  conversationId: conversationId,
+                                  otherUid: friendUid,
+                                  title: name,
+                                ),
+                              ));
+                            }
+                          },
                         ),
                       );
                     },
@@ -1077,17 +1093,186 @@ class ProfilePage extends StatelessWidget {
 
 class MessagesPage extends StatelessWidget {
   const MessagesPage({super.key});
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Messages')),
-    body: ListView(
-      children: const [
-        SuggestionTile(initials: 'AS', name: 'Aarav Sharma', detail: 'Active recently'),
-        SuggestionTile(initials: 'MK', name: 'Meher Khan', detail: 'Sent you a message'),
-        SuggestionTile(initials: 'KS', name: 'Kabir Singh', detail: 'Active yesterday'),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Scaffold(body: Center(child: Text('Sign in to view messages.')));
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Messages')),
+      body: StreamBuilder<List<ChatConversation>>(
+        stream: ChatRepository().watchConversations(user.uid),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Center(child: Text('Could not load conversations.'));
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final conversations = snapshot.data ?? const <ChatConversation>[];
+          if (conversations.isEmpty) {
+            return const Center(child: Text('No messages yet. Open a friend profile to start a conversation.'));
+          }
+          return ListView.builder(
+            itemCount: conversations.length,
+            itemBuilder: (context, index) {
+              final conversation = conversations[index];
+              final otherUid = conversation.memberIds.firstWhere(
+                (id) => id != user.uid,
+                orElse: () => '',
+              );
+              return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                future: FirebaseFirestore.instance.collection('users').doc(otherUid).get(),
+                builder: (context, profile) {
+                  final name = profile.data?.data()?['displayName'] as String? ?? 'Friends Book member';
+                  return ListTile(
+                    leading: Avatar(initials: name.isEmpty ? 'F' : name[0].toUpperCase()),
+                    title: Text(name),
+                    subtitle: Text(conversation.lastMessage.isEmpty ? 'Start a conversation' : conversation.lastMessage,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => ChatPage(
+                        conversationId: conversation.id,
+                        otherUid: otherUid,
+                        title: name,
+                      ),
+                    )),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class ChatPage extends StatefulWidget {
+  const ChatPage({
+    super.key,
+    required this.conversationId,
+    required this.otherUid,
+    required this.title,
+  });
+
+  final String conversationId;
+  final String otherUid;
+  final String title;
+
+  @override
+  State<ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<ChatPage> {
+  final _controller = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final text = _controller.text.trim();
+    if (user == null || text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await ChatRepository().sendMessage(
+        conversationId: widget.conversationId,
+        authorId: user.uid,
+        text: text,
+      );
+      _controller.clear();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Message could not be sent. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Column(
+        children: [
+          Expanded(
+            child: StreamBuilder<List<ChatMessage>>(
+              stream: ChatRepository().watchMessages(widget.conversationId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const Center(child: Text('Could not load messages.'));
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final messages = snapshot.data ?? const <ChatMessage>[];
+                if (messages.isEmpty) return const Center(child: Text('Say hello to start chatting.'));
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final message = messages[index];
+                    final mine = message.authorId == user?.uid;
+                    return Align(
+                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: mine ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Text(message.text),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 5000,
+                      decoration: const InputDecoration(
+                        hintText: 'Write a message',
+                        border: OutlineInputBorder(),
+                        counterText: '',
+                      ),
+                      onSubmitted: (_) => _send(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _sending ? null : _send,
+                    icon: _sending
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class PageScaffold extends StatelessWidget {
