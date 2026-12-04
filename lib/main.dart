@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'services/post_repository.dart';
+import 'services/friend_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -830,21 +831,106 @@ class ExplorePage extends StatelessWidget {
 
 class FriendsPage extends StatelessWidget {
   const FriendsPage({super.key});
+
   @override
-  Widget build(BuildContext context) => PageScaffold(
-    title: 'Friends',
-    subtitle: 'Keep up with the people in your circle.',
-    child: Column(
-      children: const [
-        SectionHeading('Friend requests'),
-        SuggestionTile(initials: 'NA', name: 'Noor Ahmed', detail: 'Wants to connect', actionLabel: 'Confirm'),
-        SuggestionTile(initials: 'VM', name: 'Vivaan Mehta', detail: 'Wants to connect', actionLabel: 'Confirm'),
-        SizedBox(height: 18),
-        SectionHeading('People you may know'),
-        SuggestionTile(initials: 'TD', name: 'Tara Das', detail: '3 mutual friends'),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const PageScaffold(
+        title: 'Friends',
+        subtitle: 'Sign in to manage your circle.',
+        child: SizedBox.shrink(),
+      );
+    }
+    final repository = FriendRepository();
+    return PageScaffold(
+      title: 'Friends',
+      subtitle: 'Manage requests and your connected friends.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeading('Friend requests'),
+          StreamBuilder<List<FriendRequestRecord>>(
+            stream: repository.watchIncoming(user.uid),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Text('Could not load friend requests.');
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final requests = snapshot.data ?? const <FriendRequestRecord>[];
+              if (requests.isEmpty) return const Text('No pending friend requests.');
+              return Column(
+                children: requests.map((request) => FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  future: FirebaseFirestore.instance.collection('users').doc(request.fromUid).get(),
+                  builder: (context, profile) {
+                    final name = profile.data?.data()?['displayName'] as String? ?? 'Friends Book member';
+                    final initials = name.isEmpty ? 'F' : name[0].toUpperCase();
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: Avatar(initials: initials),
+                        title: Text(name),
+                        subtitle: const Text('Wants to connect'),
+                        trailing: Wrap(
+                          spacing: 4,
+                          children: [
+                            IconButton(
+                              tooltip: 'Accept request',
+                              onPressed: () => repository.respond(requestId: request.id, status: 'accepted'),
+                              icon: const Icon(Icons.check_circle_outline),
+                            ),
+                            IconButton(
+                              tooltip: 'Decline request',
+                              onPressed: () => repository.respond(requestId: request.id, status: 'declined'),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                )).toList(),
+              );
+            },
+          ),
+          const SizedBox(height: 22),
+          const SectionHeading('Your friends'),
+          StreamBuilder<List<FriendRequestRecord>>(
+            stream: repository.watchAccepted(user.uid),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const Text('Could not load your friends.');
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final friends = snapshot.data ?? const <FriendRequestRecord>[];
+              if (friends.isEmpty) return const Text('Your accepted connections will appear here.');
+              return Column(
+                children: friends.map((friend) {
+                  final friendUid = friend.fromUid == user.uid ? friend.toUid : friend.fromUid;
+                  return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                    future: FirebaseFirestore.instance.collection('users').doc(friendUid).get(),
+                    builder: (context, profile) {
+                      final name = profile.data?.data()?['displayName'] as String? ?? 'Friends Book member';
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          leading: Avatar(initials: name.isEmpty ? 'F' : name[0].toUpperCase()),
+                          title: Text(name),
+                          subtitle: const Text('Connected'),
+                        ),
+                      );
+                    },
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class NotificationsPage extends StatelessWidget {
