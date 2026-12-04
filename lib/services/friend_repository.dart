@@ -50,14 +50,39 @@ class FriendRepository {
   }
 
   Stream<List<FriendRequestRecord>> watchAccepted(String uid) {
-    return _requests
-        .where('status', isEqualTo: 'accepted')
-        .snapshots()
-        .map((snapshot) => snapshot.docs
-            .where((doc) =>
-                doc.data()['fromUid'] == uid || doc.data()['toUid'] == uid)
-            .map(FriendRequestRecord.fromDocument)
-            .toList(growable: false));
+    return Stream.multi((controller) {
+      var sent = <FriendRequestRecord>[];
+      var received = <FriendRequestRecord>[];
+      void emit() {
+        final combined = <String, FriendRequestRecord>{
+          for (final item in [...sent, ...received]) item.id: item,
+        }.values.toList(growable: false);
+        controller.add(combined);
+      }
+
+      final sentSubscription = _requests
+          .where('fromUid', isEqualTo: uid)
+          .where('status', isEqualTo: 'accepted')
+          .snapshots()
+          .listen((snapshot) {
+            sent = snapshot.docs.map(FriendRequestRecord.fromDocument).toList();
+            emit();
+          }, onError: controller.addError);
+
+      final receivedSubscription = _requests
+          .where('toUid', isEqualTo: uid)
+          .where('status', isEqualTo: 'accepted')
+          .snapshots()
+          .listen((snapshot) {
+            received = snapshot.docs.map(FriendRequestRecord.fromDocument).toList();
+            emit();
+          }, onError: controller.addError);
+
+      controller.onCancel = () {
+        sentSubscription.cancel();
+        receivedSubscription.cancel();
+      };
+    });
   }
 
   Future<void> sendRequest({required String fromUid, required String toUid}) async {
