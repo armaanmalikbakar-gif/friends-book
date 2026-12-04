@@ -335,6 +335,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _registerPushToken() async {
+    if (Firebase.apps.isEmpty) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     try {
