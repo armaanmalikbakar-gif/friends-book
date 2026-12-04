@@ -153,7 +153,7 @@ class _AuthPageState extends State<AuthPage> {
       case 'app-not-authorized':
         return 'This Android app is not authorized in the Firebase project.';
       default:
-        return 'Could not complete sign in. Please try again.';
+        return 'Sign-in failed (Firebase error: $code). Please check the email/password and Firebase Authentication settings.';
     }
   }
 
