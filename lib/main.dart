@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
+import 'services/post_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -312,6 +313,14 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  Stream<List<PostRecord>>? _feedStream;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Firebase.apps.isNotEmpty) _feedStream = PostRepository().watchFeed();
+  }
+
   final List<Post> _posts = [
     Post(
       name: 'Aarav Sharma',
@@ -333,8 +342,15 @@ class _MainShellState extends State<MainShell> {
     ),
   ];
 
-  void _addPost(String text) {
+  Future<void> _addPost(String text) async {
     if (text.trim().isEmpty) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (_feedStream != null && user != null) {
+      await PostRepository().createPost(authorId: user.uid, text: text);
+      if (mounted) setState(() => _index = 0);
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _posts.insert(
         0,
@@ -355,7 +371,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(posts: _posts, onCreatePost: _showComposer),
+      HomePage(posts: _posts, onCreatePost: _showComposer, feed: _feedStream),
       const ExplorePage(),
       const FriendsPage(),
       const NotificationsPage(),
@@ -426,7 +442,7 @@ class _MainShellState extends State<MainShell> {
       ),
     );
     controller.dispose();
-    if (text != null) _addPost(text);
+    if (text != null) await _addPost(text);
   }
 }
 
@@ -452,9 +468,10 @@ class Post {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.posts, required this.onCreatePost});
+  const HomePage({super.key, required this.posts, required this.onCreatePost, this.feed});
   final List<Post> posts;
   final VoidCallback onCreatePost;
+  final Stream<List<PostRecord>>? feed;
 
   @override
   Widget build(BuildContext context) {
@@ -525,12 +542,43 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
-        SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => PostCard(post: posts[index]),
-            childCount: posts.length,
+        if (feed == null)
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => PostCard(post: posts[index]),
+              childCount: posts.length,
+            ),
+          )
+        else
+          SliverToBoxAdapter(
+            child: StreamBuilder<List<PostRecord>>(
+              stream: feed,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('The feed could not be loaded. Please try again.'),
+                  );
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                final records = snapshot.data ?? const <PostRecord>[];
+                if (records.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.all(28),
+                    child: Center(child: Text('No posts yet. Share the first update with your circle.')),
+                  );
+                }
+                return Column(
+                  children: records.map((record) => CloudPostCard(post: record)).toList(),
+                );
+              },
+            ),
           ),
-        ),
         const SliverToBoxAdapter(child: SizedBox(height: 90)),
       ],
     );
@@ -577,6 +625,125 @@ class Avatar extends StatelessWidget {
       radius: size / 2,
       backgroundColor: muted ? Theme.of(context).colorScheme.surfaceContainerHighest : Theme.of(context).colorScheme.primaryContainer,
       child: Text(initials, style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onPrimaryContainer)),
+    );
+  }
+}
+
+class CloudPostCard extends StatelessWidget {
+  const CloudPostCard({super.key, required this.post});
+  final PostRecord post;
+
+  @override
+  Widget build(BuildContext context) {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    final likeRef = FirebaseFirestore.instance.collection('posts').doc(post.id)
+        .collection('likes').doc(userId ?? '_signed_out');
+    return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      future: FirebaseFirestore.instance.collection('users').doc(post.authorId).get(),
+      builder: (context, profileSnapshot) {
+        final profile = profileSnapshot.data?.data();
+        final name = profile?['displayName'] as String? ?? 'Friends Book member';
+        final initials = name.trim().isEmpty ? 'F' : name.trim()[0].toUpperCase();
+        return Card(
+          margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Avatar(initials: initials),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          Text(
+                            post.createdAt == null ? 'Just now' : post.createdAt!.toLocal().toString(),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Report post',
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Report this post?'),
+                          content: const Text('You can report content that feels unsafe or inappropriate.'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialogContext),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () async {
+                                await FirebaseFirestore.instance.collection('reports').add({
+                                  'reporterUid': userId,
+                                  'targetType': 'post',
+                                  'targetId': post.id,
+                                  'reason': 'User reported this post',
+                                  'createdAt': FieldValue.serverTimestamp(),
+                                });
+                                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Report submitted for review.')),
+                                  );
+                                }
+                              },
+                              child: const Text('Report'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      icon: const Icon(Icons.more_horiz),
+                    ),
+                  ],
+                ),
+                if (post.text.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(post.text, style: Theme.of(context).textTheme.bodyLarge),
+                ],
+                if (post.mediaUrl != null && post.mediaUrl!.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.network(
+                      post.mediaUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Text('Media could not be loaded.'),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: likeRef.snapshots(),
+                  builder: (context, likeSnapshot) {
+                    final liked = likeSnapshot.data?.exists ?? false;
+                    return Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: userId == null ? null : () => PostRepository().toggleLike(
+                            postId: post.id,
+                            userId: userId,
+                            currentlyLiked: liked,
+                          ),
+                          icon: Icon(liked ? Icons.favorite : Icons.favorite_border),
+                          label: Text(post.likeCount.toString()),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
