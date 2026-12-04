@@ -11,7 +11,10 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn();
-      allow create, update: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if isOwner(userId)
+        && request.resource.data.uid == resource.data.uid;
       allow delete: if isOwner(userId);
 
       match /devices/{deviceId} {
@@ -23,15 +26,30 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.authorId == request.auth.uid
-        && request.resource.data.text is string;
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 5000;
       allow update: if signedIn()
-        && resource.data.authorId == request.auth.uid;
+        && request.resource.data.authorId == resource.data.authorId
+        && (
+          (resource.data.authorId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['text', 'mediaUrl', 'updatedAt']))
+          ||
+          (request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['likeCount'])
+            && request.resource.data.likeCount is int
+            && request.resource.data.likeCount >= 0
+            && request.resource.data.likeCount <= resource.data.likeCount + 1
+            && request.resource.data.likeCount >= resource.data.likeCount - 1)
+        );
       allow delete: if signedIn()
         && resource.data.authorId == request.auth.uid;
 
       match /likes/{userId} {
         allow read: if signedIn();
-        allow create, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.userId == request.auth.uid;
+        allow delete: if isOwner(userId);
         allow update: if false;
       }
     }
@@ -41,33 +59,65 @@ service cloud.firestore {
         && (resource.data.fromUid == request.auth.uid
           || resource.data.toUid == request.auth.uid);
       allow create: if signedIn()
-        && request.resource.data.fromUid == request.auth.uid;
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending';
       allow update: if signedIn()
-        && resource.data.toUid == request.auth.uid;
+        && resource.data.toUid == request.auth.uid
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid
+        && request.resource.data.status in ['accepted', 'declined'];
       allow delete: if signedIn()
         && (resource.data.fromUid == request.auth.uid
           || resource.data.toUid == request.auth.uid);
     }
 
     match /conversations/{conversationId} {
-      allow read, create: if signedIn()
+      allow read: if signedIn()
+        && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn()
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.size() == 2
         && request.auth.uid in request.resource.data.memberIds;
       allow update: if signedIn()
-        && request.auth.uid in resource.data.memberIds;
+        && request.auth.uid in resource.data.memberIds
+        && request.resource.data.memberIds == resource.data.memberIds;
       allow delete: if false;
 
       match /messages/{messageId} {
-        allow read, create: if signedIn()
-          && request.auth.uid in
-            get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds;
+        function isConversationMember() {
+          return signedIn()
+            && request.auth.uid in
+              get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds;
+        }
+        allow read: if isConversationMember();
+        allow create: if isConversationMember()
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 5000;
         allow update, delete: if false;
       }
     }
 
     match /reports/{reportId} {
       allow create: if signedIn()
-        && request.resource.data.reporterUid == request.auth.uid;
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 500;
       allow read, update, delete: if false;
+    }
+
+    match /blocks/{blockId} {
+      allow read: if signedIn()
+        && resource.data.blockerUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.blockerUid == request.auth.uid
+        && request.resource.data.blockedUid is string
+        && request.resource.data.blockedUid != request.auth.uid;
+      allow delete: if signedIn()
+        && resource.data.blockerUid == request.auth.uid;
+      allow update: if false;
     }
   }
 }
