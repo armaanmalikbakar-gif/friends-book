@@ -65,8 +65,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Generate Friends Book launcher icons
-        run: dart run flutter_launcher_icons
+      - name: Generate Friends Book artwork and launcher icons
+        run: |
+          python3 -m pip install cairosvg
+          python3 tool/generate_icon.py
+          dart run flutter_launcher_icons
 
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
