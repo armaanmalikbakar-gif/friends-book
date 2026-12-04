@@ -280,7 +280,7 @@ class _FriendsBookAppState extends State<FriendsBookApp> {
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           color: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
