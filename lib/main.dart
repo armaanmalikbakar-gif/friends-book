@@ -664,17 +664,21 @@ class StoryBubble extends StatelessWidget {
 }
 
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.initials, this.size = 44, this.muted = false});
+  const Avatar({super.key, required this.initials, this.size = 44, this.muted = false, this.imageUrl});
   final String initials;
   final double size;
   final bool muted;
+  final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: muted ? Theme.of(context).colorScheme.surfaceContainerHighest : Theme.of(context).colorScheme.primaryContainer,
-      child: Text(initials, style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onPrimaryContainer)),
+      backgroundImage: imageUrl == null || imageUrl!.isEmpty ? null : NetworkImage(imageUrl!),
+      child: imageUrl == null || imageUrl!.isEmpty
+          ? Text(initials, style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onPrimaryContainer))
+          : null,
     );
   }
 }
@@ -1214,6 +1218,32 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> _changePhoto() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+    if (image == null) return;
+    setState(() => _saving = true);
+    try {
+      final url = await MediaStorageService().uploadProfilePhoto(
+        userId: user.uid,
+        file: File(image.path),
+      );
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'photoUrl': url,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile photo could not be uploaded. Check Storage setup.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -1236,7 +1266,24 @@ class _ProfilePageState extends State<ProfilePage> {
           return Column(
             children: [
               const SizedBox(height: 12),
-              Avatar(initials: name.isEmpty ? 'Y' : name[0].toUpperCase(), size: 88),
+              Stack(
+                children: [
+                  Avatar(
+                    initials: name.isEmpty ? 'Y' : name[0].toUpperCase(),
+                    size: 88,
+                    imageUrl: profile['photoUrl'] as String?,
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: IconButton.filledTonal(
+                      tooltip: 'Change profile photo',
+                      onPressed: _saving ? null : _changePhoto,
+                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 12),
               Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
               Text(user.email ?? '', style: Theme.of(context).textTheme.bodyMedium),
