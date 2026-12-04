@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "709388382550",
+    "project_id": "friends-book-9c249",
+    "storage_bucket": "friends-book-9c249.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:709388382550:android:9597deda5a6238657a26f7",
+        "android_client_info": {
+          "package_name": "com.friendsbook.app"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyC0c8KEyHpNquG-uHa7be4IhnmhNzA6pDA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
