@@ -7,6 +7,7 @@ import 'firebase_options.dart';
 import 'services/post_repository.dart';
 import 'services/friend_repository.dart';
 import 'services/chat_repository.dart';
+import 'services/notification_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1038,18 +1039,58 @@ class FriendsPage extends StatelessWidget {
 
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
+
   @override
-  Widget build(BuildContext context) => PageScaffold(
-    title: 'Notifications',
-    subtitle: 'Updates from your Friends Book circle.',
-    child: Column(
-      children: const [
-        NotificationTile(icon: Icons.favorite_outline, title: 'Meher liked your post', time: '10 minutes ago'),
-        NotificationTile(icon: Icons.person_add_alt, title: 'Aarav sent you a friend request', time: '1 hour ago'),
-        NotificationTile(icon: Icons.mode_comment_outlined, title: 'Kabir commented on a post', time: 'Yesterday'),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const PageScaffold(
+        title: 'Notifications',
+        subtitle: 'Sign in to see your updates.',
+        child: SizedBox.shrink(),
+      );
+    }
+    return PageScaffold(
+      title: 'Notifications',
+      subtitle: 'Updates from your Friends Book circle.',
+      child: StreamBuilder<List<AppNotification>>(
+        stream: NotificationRepository().watchForUser(user.uid),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('Could not load notifications.');
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final notifications = snapshot.data ?? const <AppNotification>[];
+          if (notifications.isEmpty) return const Text('You are all caught up.');
+          return Column(
+            children: notifications.map((item) => Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  child: Icon(item.type == 'friend_request' || item.type == 'friend_accepted'
+                      ? Icons.person_add_alt_1
+                      : Icons.notifications_outlined),
+                ),
+                title: Text(item.title),
+                subtitle: Text(item.body),
+                trailing: item.createdAt == null
+                    ? null
+                    : Text(
+                        '\${item.createdAt!.toLocal().hour.toString().padLeft(2, '0')}:\${item.createdAt!.toLocal().minute.toString().padLeft(2, '0')}',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                onTap: () {
+                  if (!item.read) {
+                    NotificationRepository().markRead(item.id);
+                  }
+                },
+              ),
+            )).toList(),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class ProfilePage extends StatelessWidget {
