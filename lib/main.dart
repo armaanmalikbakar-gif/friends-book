@@ -810,23 +810,110 @@ class _PostCardState extends State<PostCard> {
   }
 }
 
-class ExplorePage extends StatelessWidget {
+class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
+
   @override
-  Widget build(BuildContext context) => PageScaffold(
-    title: 'Explore',
-    subtitle: 'Find people and topics worth following.',
-    child: Column(
-      children: [
-        const TextField(decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search people, posts and topics', border: OutlineInputBorder())),
-        const SizedBox(height: 20),
-        const SectionHeading('Suggested for you'),
-        const SuggestionTile(initials: 'RK', name: 'Riya Kapoor', detail: '12 mutual friends'),
-        const SuggestionTile(initials: 'AH', name: 'Ayaan Hussain', detail: '8 mutual friends'),
-        const SuggestionTile(initials: 'SP', name: 'Sara Patel', detail: '6 mutual friends'),
-      ],
-    ),
-  );
+  State<ExplorePage> createState() => _ExplorePageState();
+}
+
+class _ExplorePageState extends State<ExplorePage> {
+  final _search = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendRequest(String targetUid) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await FriendRepository().sendRequest(fromUid: user.uid, toUid: targetUid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Friend request sent.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not send the request. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    return PageScaffold(
+      title: 'Explore',
+      subtitle: 'Find people and grow your circle.',
+      child: Column(
+        children: [
+          TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search people by name or username',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const SectionHeading('People on Friends Book'),
+          if (user == null)
+            const Text('Sign in to discover people.')
+          else
+            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance.collection('users')
+                  .orderBy('createdAt', descending: true).limit(50).snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const Text('Could not load people right now.');
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final query = _search.text.trim().toLowerCase();
+                final users = (snapshot.data?.docs ?? [])
+                    .where((doc) => doc.id != user.uid)
+                    .where((doc) {
+                      final data = doc.data();
+                      final name = (data['displayName'] as String? ?? '').toLowerCase();
+                      final username = (data['username'] as String? ?? '').toLowerCase();
+                      return query.isEmpty || name.contains(query) || username.contains(query);
+                    }).toList();
+                if (users.isEmpty) return const Text('No matching people found.');
+                return Column(
+                  children: users.map((doc) {
+                    final data = doc.data();
+                    final name = data['displayName'] as String? ?? 'Friends Book member';
+                    final username = data['username'] as String? ?? '';
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: Avatar(initials: name.isEmpty ? 'F' : name[0].toUpperCase()),
+                        title: Text(name),
+                        subtitle: Text(username.isEmpty ? 'Friends Book member' : '@$username'),
+                        trailing: FilledButton.tonal(
+                          onPressed: _sending ? null : () => _sendRequest(doc.id),
+                          child: const Text('Add'),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class FriendsPage extends StatelessWidget {
