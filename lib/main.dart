@@ -1093,42 +1093,140 @@ class NotificationsPage extends StatelessWidget {
   }
 }
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  bool _saving = false;
+
+  Future<void> _editProfile(Map<String, dynamic> profile) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final name = TextEditingController(text: profile['displayName'] as String? ?? user.displayName ?? '');
+    final bio = TextEditingController(text: profile['bio'] as String? ?? '');
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit profile'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: name,
+              maxLength: 60,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+            TextField(
+              controller: bio,
+              maxLength: 160,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Bio'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, {
+              'name': name.text.trim(),
+              'bio': bio.text.trim(),
+            }),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    name.dispose();
+    bio.dispose();
+    if (result == null || result['name']!.length < 2) return;
+    setState(() => _saving = true);
+    try {
+      await user.updateDisplayName(result['name']);
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'displayName': result['name'],
+        'bio': result['bio'],
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile could not be updated. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const PageScaffold(
+        title: 'Your profile',
+        subtitle: 'Sign in to view your profile.',
+        child: SizedBox.shrink(),
+      );
+    }
     return PageScaffold(
-    title: 'Your profile',
-    subtitle: 'Make your profile yours.',
-    child: Column(
-      children: [
-        const SizedBox(height: 12),
-        const Avatar(initials: 'Y', size: 88),
-        const SizedBox(height: 12),
-        Text(user?.displayName ?? 'Your Name', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-        Text(user?.email ?? '@your.profile', style: Theme.of(context).textTheme.bodyMedium),
-        const SizedBox(height: 18),
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            StatItem(value: '0', label: 'Posts'),
-            StatItem(value: '0', label: 'Friends'),
-            StatItem(value: '0', label: 'Photos'),
-          ],
-        ),
-        const SizedBox(height: 24),
-        const ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit profile'), trailing: Icon(Icons.chevron_right)),
-        const ListTile(leading: Icon(Icons.bookmark_border), title: Text('Saved posts'), trailing: Icon(Icons.chevron_right)),
-        const ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings and privacy'), trailing: Icon(Icons.chevron_right)),
-        ListTile(
-          leading: const Icon(Icons.logout),
-          title: const Text('Sign out'),
-          onTap: () => FirebaseAuth.instance.signOut(),
-        ),
-      ],
-    ),
-  );
+      title: 'Your profile',
+      subtitle: 'Make your profile yours.',
+      child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots(),
+        builder: (context, snapshot) {
+          final profile = snapshot.data?.data() ?? <String, dynamic>{};
+          final name = profile['displayName'] as String? ?? user.displayName ?? 'Your Name';
+          final bio = profile['bio'] as String? ?? '';
+          return Column(
+            children: [
+              const SizedBox(height: 12),
+              Avatar(initials: name.isEmpty ? 'Y' : name[0].toUpperCase(), size: 88),
+              const SizedBox(height: 12),
+              Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+              Text(user.email ?? '', style: Theme.of(context).textTheme.bodyMedium),
+              if (bio.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(bio, textAlign: TextAlign.center),
+              ],
+              const SizedBox(height: 18),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  StatItem(value: '—', label: 'Posts'),
+                  StatItem(value: '—', label: 'Friends'),
+                  StatItem(value: '—', label: 'Photos'),
+                ],
+              ),
+              const SizedBox(height: 24),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Edit profile'),
+                trailing: _saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.chevron_right),
+                onTap: _saving ? null : () => _editProfile(profile),
+              ),
+              const ListTile(leading: Icon(Icons.bookmark_border), title: Text('Saved posts'), trailing: Icon(Icons.chevron_right)),
+              const ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings and privacy'), trailing: Icon(Icons.chevron_right)),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: const Text('Sign out'),
+                onTap: () => FirebaseAuth.instance.signOut(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 }
 
