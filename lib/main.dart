@@ -32,7 +32,7 @@ class AuthGate extends StatelessWidget {
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text('Unable to check your account. Please restart the app.\\n${snapshot.error}'),
+                child: Text('Unable to check your account. Please restart the app.\n${snapshot.error}'),
               ),
             ),
           );
@@ -292,7 +292,7 @@ class _FriendsBookAppState extends State<FriendsBookApp> {
           seedColor: seed,
           brightness: Brightness.dark,
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         ),
