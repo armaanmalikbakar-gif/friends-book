@@ -11,7 +11,13 @@ Friends Book is an Android-first social networking app built with Flutter. iPhon
 - Firebase Auth session gate: signed-out users see the account screen; signed-in users enter the app.
 - New account profile document created in Cloud Firestore.
 - Registered Android Firebase app configuration for package `com.friendsbook.app`.
-- Initial Firestore and Storage security rules.
+- Firestore live feed, post creation, likes, comments, and post reporting.
+- Photo attachment for posts and profile photos through Firebase Storage.
+- Explore search across registered profiles and Firestore friend requests with accept/decline.
+- Real-time one-to-one text conversations and message history.
+- In-app notifications for friend requests and accepted requests.
+- Profile name, bio, and photo editing.
+- Initial Firestore and Storage security rules, including recipient-scoped notifications and comment access.
 - GitHub Actions workflow that generates the Android runner, runs analysis and widget tests, builds a release APK, and uploads the APK as an artifact.
 
 ## Firebase console setup required
@@ -36,7 +42,7 @@ This repository is still an active MVP build, not a finished public social netwo
 - Add story creation/viewing, comments, saved posts and search.
 - Add user blocking, reporting, moderation workflows, rate limits and abuse prevention.
 - Add account deletion and data export.
-- Review Firestore/Storage rules against every implemented operation.
+- Review Firestore/Storage rules against every implemented operation and deploy them to Firebase.
 - Complete Android device testing, release signing, privacy disclosures and store-readiness checks.
 - Configure iOS separately before beginning the iPhone release.
 
