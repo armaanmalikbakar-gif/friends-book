@@ -1,13 +1,17 @@
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'firebase_options.dart';
 import 'services/post_repository.dart';
 import 'services/friend_repository.dart';
 import 'services/chat_repository.dart';
 import 'services/notification_repository.dart';
+import 'services/media_storage_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -345,11 +349,11 @@ class _MainShellState extends State<MainShell> {
     ),
   ];
 
-  Future<void> _addPost(String text) async {
-    if (text.trim().isEmpty) return;
+  Future<void> _addPost(String text, {String? mediaUrl}) async {
+    if (text.trim().isEmpty && (mediaUrl == null || mediaUrl.isEmpty)) return;
     final user = FirebaseAuth.instance.currentUser;
     if (_feedStream != null && user != null) {
-      await PostRepository().createPost(authorId: user.uid, text: text);
+      await PostRepository().createPost(authorId: user.uid, text: text, mediaUrl: mediaUrl);
       if (mounted) setState(() => _index = 0);
       return;
     }
@@ -405,47 +409,90 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _showComposer() async {
     final controller = TextEditingController();
-    final text = await showModalBottomSheet<String>(
+    final picker = ImagePicker();
+    XFile? selectedImage;
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 12,
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Create a post', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              maxLines: 5,
-              minLines: 3,
-              decoration: const InputDecoration(
-                hintText: 'What would you like to share?',
-                border: OutlineInputBorder(),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 12,
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Create a post', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                maxLines: 5,
+                minLines: 3,
+                decoration: const InputDecoration(
+                  hintText: 'What would you like to share?',
+                  border: OutlineInputBorder(),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(sheetContext, controller.text),
-                child: const Text('Share post'),
+              if (selectedImage != null) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(File(selectedImage!.path), height: 150, width: double.infinity, fit: BoxFit.cover),
+                ),
+              ],
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 82);
+                  if (image != null) setSheetState(() => selectedImage = image);
+                },
+                icon: const Icon(Icons.photo_outlined),
+                label: Text(selectedImage == null ? 'Add photo' : 'Change photo'),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(sheetContext, {
+                    'text': controller.text,
+                    'image': selectedImage,
+                  }),
+                  child: const Text('Share post'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
     controller.dispose();
-    if (text != null) await _addPost(text);
+    if (result == null) return;
+    final text = result['text'] as String? ?? '';
+    final image = result['image'] as XFile?;
+    String? mediaUrl;
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (image != null && user != null) {
+        mediaUrl = await MediaStorageService().uploadPostMedia(
+          userId: user.uid,
+          file: File(image.path),
+          fileName: image.name,
+        );
+      }
+      await _addPost(text, mediaUrl: mediaUrl);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Post could not be shared. Check Storage setup and try again.')),
+        );
+      }
+    }
   }
 }
 
