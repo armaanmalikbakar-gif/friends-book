@@ -27,7 +27,7 @@ flutter:
 
 flutter_launcher_icons:
   android: true
-  ios: true
+  ios: false
   image_path: assets/friends_book_icon.png
   adaptive_icon_background: '#111820'
   adaptive_icon_foreground: assets/friends_book_icon.png
