@@ -35,7 +35,7 @@ void main() {
 
     await tester.tap(find.text('Friends').last);
     await tester.pumpAndSettle();
-    expect(find.text('Manage requests and your connected friends.'), findsOneWidget);
+    expect(find.text('Sign in to manage your circle.'), findsOneWidget);
 
     await tester.tap(find.text('Alerts').last);
     await tester.pumpAndSettle();
