@@ -437,14 +437,7 @@ class _MainShellState extends State<MainShell> {
     ];
 
     return Scaffold(
-      // Keep every tab mounted so switching destinations is reliable and
-      // each page preserves its state while the user moves around the app.
-      body: SafeArea(
-        child: IndexedStack(
-          index: _index,
-          children: pages,
-        ),
-      ),
+      body: SafeArea(child: pages[_index]),
       floatingActionButton: _index == 0
           ? FloatingActionButton(
               onPressed: _showComposer,
