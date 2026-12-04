@@ -1,7 +1,245 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
-void main() {
+import 'firebase_options.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const FriendsBookApp());
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Unable to check your account. Please restart the app.\\n${snapshot.error}'),
+              ),
+            ),
+          );
+        }
+        return snapshot.data == null
+            ? const AuthPage()
+            : MainShell(onToggleTheme: () {});
+      },
+    );
+  }
+}
+
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _isRegister = false;
+  bool _busy = false;
+  bool _obscurePassword = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final auth = FirebaseAuth.instance;
+      if (_isRegister) {
+        final credential = await auth.createUserWithEmailAndPassword(
+          email: _email.text.trim(),
+          password: _password.text,
+        );
+        final user = credential.user;
+        if (user != null) {
+          final displayName = _name.text.trim();
+          await user.updateDisplayName(displayName);
+          await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+            'uid': user.uid,
+            'displayName': displayName,
+            'email': user.email,
+            'username': _email.text.trim().split('@').first.toLowerCase(),
+            'photoUrl': null,
+            'bio': '',
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      } else {
+        await auth.signInWithEmailAndPassword(
+          email: _email.text.trim(),
+          password: _password.text,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      setState(() => _error = _authError(e.code));
+    } catch (_) {
+      setState(() => _error = 'Account setup could not be completed. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _authError(String code) {
+    switch (code) {
+      case 'email-already-in-use':
+        return 'This email is already registered. Sign in instead.';
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'weak-password':
+        return 'Choose a stronger password with at least 6 characters.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Email or password is incorrect.';
+      case 'network-request-failed':
+        return 'Network problem. Check your internet connection.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait and try again later.';
+      default:
+        return 'Could not complete sign in. Please try again.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(Icons.people_alt_rounded, size: 58, color: colors.primary),
+                    const SizedBox(height: 14),
+                    Text('Friends Book',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    Text(
+                      _isRegister ? 'Create your account and meet your circle.' : 'Sign in to connect with your friends.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 30),
+                    if (_isRegister) ...[
+                      TextFormField(
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(labelText: 'Full name', prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder()),
+                        validator: (v) => (v == null || v.trim().length < 2) ? 'Enter your name.' : null,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    TextFormField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      decoration: const InputDecoration(labelText: 'Email address', prefixIcon: Icon(Icons.email_outlined), border: OutlineInputBorder()),
+                      validator: (v) => (v == null || !v.contains('@') || !v.contains('.')) ? 'Enter a valid email.' : null,
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _password,
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        ),
+                      ),
+                      validator: (v) => (v == null || v.length < 6) ? 'Password must be at least 6 characters.' : null,
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 14),
+                      Text(_error!, style: TextStyle(color: colors.error)),
+                    ],
+                    const SizedBox(height: 22),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        child: _busy
+                            ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Text(_isRegister ? 'Create account' : 'Sign in'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : () => setState(() {
+                        _isRegister = !_isRegister;
+                        _error = null;
+                      }),
+                      child: Text(_isRegister ? 'Already have an account? Sign in' : 'New to Friends Book? Create account'),
+                    ),
+                    if (!_isRegister)
+                      TextButton(
+                        onPressed: _busy ? null : _resetPassword,
+                        child: const Text('Forgot password?'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _resetPassword() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _error = 'Enter your email address first.');
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (mounted) setState(() => _error = 'Password reset email sent. Check your inbox.');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => _error = _authError(e.code));
+    }
+  }
 }
 
 class FriendsBookApp extends StatefulWidget {
@@ -58,7 +296,7 @@ class _FriendsBookAppState extends State<FriendsBookApp> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         ),
       ),
-      home: MainShell(onToggleTheme: _toggleTheme),
+      home: const AuthGate(),
     );
   }
 }
@@ -460,7 +698,9 @@ class NotificationsPage extends StatelessWidget {
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
   @override
-  Widget build(BuildContext context) => PageScaffold(
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    return PageScaffold(
     title: 'Your profile',
     subtitle: 'Make your profile yours.',
     child: Column(
@@ -468,8 +708,8 @@ class ProfilePage extends StatelessWidget {
         const SizedBox(height: 12),
         const Avatar(initials: 'Y', size: 88),
         const SizedBox(height: 12),
-        Text('Your Name', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-        Text('@your.profile', style: Theme.of(context).textTheme.bodyMedium),
+        Text(user?.displayName ?? 'Your Name', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        Text(user?.email ?? '@your.profile', style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: 18),
         const Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -483,9 +723,15 @@ class ProfilePage extends StatelessWidget {
         const ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit profile'), trailing: Icon(Icons.chevron_right)),
         const ListTile(leading: Icon(Icons.bookmark_border), title: Text('Saved posts'), trailing: Icon(Icons.chevron_right)),
         const ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings and privacy'), trailing: Icon(Icons.chevron_right)),
+        ListTile(
+          leading: const Icon(Icons.logout),
+          title: const Text('Sign out'),
+          onTap: () => FirebaseAuth.instance.signOut(),
+        ),
       ],
     ),
   );
+  }
 }
 
 class MessagesPage extends StatelessWidget {
