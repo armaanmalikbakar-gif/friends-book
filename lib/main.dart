@@ -1076,7 +1076,7 @@ class NotificationsPage extends StatelessWidget {
                 trailing: item.createdAt == null
                     ? null
                     : Text(
-                        '\${item.createdAt!.toLocal().hour.toString().padLeft(2, '0')}:\${item.createdAt!.toLocal().minute.toString().padLeft(2, '0')}',
+                        '${item.createdAt!.toLocal().hour.toString().padLeft(2, '0')}:${item.createdAt!.toLocal().minute.toString().padLeft(2, '0')}',
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                 onTap: () {
