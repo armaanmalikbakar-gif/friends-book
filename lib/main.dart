@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -13,6 +14,7 @@ import 'services/chat_repository.dart';
 import 'services/notification_repository.dart';
 import 'services/media_storage_service.dart';
 import 'services/comment_repository.dart';
+import 'services/push_notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -322,11 +324,46 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
   Stream<List<PostRecord>>? _feedStream;
+  StreamSubscription<String>? _tokenSubscription;
 
   @override
   void initState() {
     super.initState();
     if (Firebase.apps.isNotEmpty) _feedStream = PostRepository().watchFeed();
+    _registerPushToken();
+  }
+
+  Future<void> _registerPushToken() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      final messaging = PushNotificationService();
+      final token = await messaging.requestPermissionAndGetToken();
+      if (token != null && token.isNotEmpty) {
+        await FirebaseFirestore.instance.collection('users').doc(user.uid)
+            .collection('devices').doc(token).set({
+          'token': token,
+          'platform': 'android',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      _tokenSubscription = FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
+        FirebaseFirestore.instance.collection('users').doc(user.uid)
+            .collection('devices').doc(newToken).set({
+          'token': newToken,
+          'platform': 'android',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } catch (_) {
+      // Push permission is optional; the app remains usable if it is denied.
+    }
+  }
+
+  @override
+  void dispose() {
+    _tokenSubscription?.cancel();
+    super.dispose();
   }
 
   final List<Post> _posts = [
