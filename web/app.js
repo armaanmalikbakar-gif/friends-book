@@ -11,7 +11,7 @@ const feed = $("liveFeed");
 const authForm = $("authForm");
 let registerMode = false;
 let stopFeed = null;
-let currentUser = null;
+let currentUser = null;\nlet auth = null;\nlet db = null;
 const profileCache = new Map();
 
 function toast(message) {
