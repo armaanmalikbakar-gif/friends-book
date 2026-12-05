@@ -220,7 +220,7 @@ async function respondFriendRequest(id,status,accept,decline){
   accept.disabled=true;decline.disabled=true;
   try{
     await updateDoc(doc(db,"friendRequests",id),{status});
-    if(status==="accepted"){const req=await getDoc(doc(db,"friendRequests",id));const data=req.data();const members=[data.fromUid,data.toUid].sort();await setDoc(doc(db,"friendships",members.join("_")),{memberIds:members,requestId:id,createdAt:serverTimestamp()});await addDoc(collection(db,"notifications"),{actorUid:currentUser.uid,recipientUid:data.fromUid,requestId:id,title:"Friend request accepted",body:(currentUser.displayName||"A member")+" accepted your friend request.",type:"friend_accepted",read:false,createdAt:serverTimestamp()});}
+    if(status==="accepted"){const req=await getDoc(doc(db,"friendRequests",id));const data=req.data();const members=[data.fromUid,data.toUid].sort(),friendshipRef=doc(db,"friendships",members.join("_")),existingFriendship=await getDoc(friendshipRef);if(!existingFriendship.exists())await setDoc(friendshipRef,{memberIds:members,requestId:id,createdAt:serverTimestamp()});await addDoc(collection(db,"notifications"),{actorUid:currentUser.uid,recipientUid:data.fromUid,requestId:id,title:"Friend request accepted",body:(currentUser.displayName||"A member")+" accepted your friend request.",type:"friend_accepted",read:false,createdAt:serverTimestamp()});}
     toast(status==="accepted"?"Friend request accepted.":"Friend request declined.");
     loadFriendRequests();
   }catch(error){console.error(error);accept.disabled=false;decline.disabled=false;toast("Could not update this request.");}
