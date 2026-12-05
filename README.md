@@ -51,6 +51,8 @@ Do not publish the app until the remaining backend, safety, privacy and device-t
 
 ## Website
 
-A responsive website foundation is available in `web/` with the white, gray and navy-blue design system. The current web implementation includes Firebase email/password auth, password reset, Firestore profile creation, live text feed and like/unlike support after the Firebase Web App is registered.
+The responsive website lives in `web/` and uses the existing Firebase project `friends-book-9c249`. The current web implementation includes email/password authentication, profiles and photo uploads, text/photo/video posts, live feed, likes, comments, stories, friends, requests, messaging, notifications, saved posts, groups, pages, events, video discovery, post reporting, and member blocking/unblocking.
 
-Follow [web/SETUP.md](web/SETUP.md) to register the Web App in the existing `friends-book-9c249` Firebase project and deploy with Firebase Hosting. The website is not production-ready yet; remaining social features and security testing are listed in that guide.
+Firebase Hosting configuration and a GitHub Actions deployment workflow are included. See [web/SETUP.md](web/SETUP.md) for Firebase Console checks, the required GitHub Actions deployment secret, rule deployment, testing, and the remaining launch checklist.
+
+**The website is not yet confirmed live or production-ready.** Hosting deployment, Firebase rules publication, emulator security tests, two-account end-to-end testing, admin moderation, privacy controls, account deletion/data export, and server-side abuse prevention still require completion.
