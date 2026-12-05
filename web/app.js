@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp, runTransaction, getDocs, where, updateDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp, runTransaction, getDocs, where, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -20,6 +20,7 @@ let auth = null;
 let db = null;
 let storage = null;
 const profileCache = new Map();
+let blockedUserIds = new Set();
 
 function toast(message) {
   const old = document.querySelector(".toast"); if (old) old.remove();
@@ -49,13 +50,48 @@ async function getProfile(uid) {
   const data = snap.exists() ? snap.data() : {};
   profileCache.set(uid,data); return data;
 }
+async function loadBlockedUserIds() {
+  if (!currentUser) return new Set();
+  const snap=await getDocs(query(collection(db,"blocks"),where("blockerUid","==",currentUser.uid),limit(200)));
+  blockedUserIds=new Set(snap.docs.map(item=>item.data().blockedUid).filter(Boolean));
+  return blockedUserIds;
+}
+async function reportPost(post) {
+  const reason=prompt("Why are you reporting this post? Please provide a short reason.");
+  if(!reason || !reason.trim()) return;
+  try { await addDoc(collection(db,"reports"),{reporterUid:currentUser.uid,reportedUid:post.authorId,targetType:"post",targetId:post.id,reason:reason.trim().slice(0,500),createdAt:serverTimestamp(),status:"open"}); toast("Report submitted. Thank you for helping keep Friends Book safe."); }
+  catch(error) { console.error(error); toast("Could not submit report."); }
+}
+async function blockUser(uid,button,card) {
+  if(!uid || uid===currentUser.uid || !confirm("Block this member? Their posts and stories will be hidden from your feed.")) return;
+  if(button) button.disabled=true;
+  try { await setDoc(doc(db,"blocks",currentUser.uid+"_"+uid),{blockerUid:currentUser.uid,blockedUid:uid,createdAt:serverTimestamp()}); blockedUserIds.add(uid); if(card)card.remove(); toast("Member blocked."); }
+  catch(error) { console.error(error); if(button)button.disabled=false; toast("Could not block this member."); }
+}
+async function loadBlockedUsers() {
+  const list=$("blockedUsersList"); list.textContent="Loading blocked members…";
+  try {
+    const snap=await getDocs(query(collection(db,"blocks"),where("blockerUid","==",currentUser.uid),limit(200)));
+    blockedUserIds=new Set(snap.docs.map(item=>item.data().blockedUid).filter(Boolean)); list.replaceChildren();
+    if(snap.empty){list.textContent="You have not blocked anyone.";return;}
+    for(const item of snap.docs){
+      const uid=item.data().blockedUid,profile=await getProfile(uid),row=document.createElement("div");
+      row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #edf0f4";
+      row.append(safeText("strong",profile.displayName||"Friends Book member"));
+      const unblock=safeText("button","Unblock");unblock.type="button";
+      unblock.addEventListener("click",async()=>{unblock.disabled=true;try{await deleteDoc(doc(db,"blocks",item.id));blockedUserIds.delete(uid);row.remove();if(!list.childElementCount)list.textContent="You have not blocked anyone.";toast("Member unblocked.");}catch(error){console.error(error);unblock.disabled=false;toast("Could not unblock this member.");}});
+      row.append(unblock);list.append(row);
+    }
+  } catch(error) { console.error(error); list.textContent="Blocked members could not load. Check Firestore rules."; }
+}
 function safeText(tag, value, className) {
   const el=document.createElement(tag); if(className) el.className=className; el.textContent=value ?? ""; return el;
 }
 function renderPost(post, profile, liked) {
   const card=document.createElement("article"); card.className="card post-card";
   const meta=document.createElement("div"); meta.className="post-meta";
-  const avatar=safeText("div",(profile.displayName||"F").slice(0,1).toUpperCase(),"avatar");
+  const avatar=profile.photoUrl ? document.createElement("img") : safeText("div",(profile.displayName||"F").slice(0,1).toUpperCase(),"avatar");
+  if(profile.photoUrl){avatar.src=profile.photoUrl;avatar.alt=(profile.displayName||"Member")+" profile photo";avatar.className="avatar";avatar.style.objectFit="cover";}
   const identity=document.createElement("div");
   identity.append(safeText("strong",profile.displayName||"Friends Book member"),safeText("span",formatDate(post.createdAt),"muted"));
   meta.append(avatar,identity); card.append(meta);
@@ -82,7 +118,13 @@ function renderPost(post, profile, liked) {
     }catch(error){console.error(error);toast("Could not update saved posts.");}
     finally{saveButton.disabled=false;}
   });
-  actions.append(like,commentButton,shareButton,saveButton);card.append(actions);
+  actions.append(like,commentButton,shareButton,saveButton);
+  if(post.authorId!==currentUser.uid){
+    const report=safeText("button","Report");report.addEventListener("click",()=>reportPost(post));
+    const block=safeText("button","Block author");block.addEventListener("click",()=>blockUser(post.authorId,block,card));
+    actions.append(report,block);
+  }
+  card.append(actions);
   const comments=document.createElement("div");comments.hidden=true;comments.style.cssText="border-top:1px solid #edf0f4;margin-top:10px;padding-top:10px";
   const commentList=document.createElement("div");commentList.style.cssText="display:grid;gap:8px;margin-bottom:10px";
   const form=document.createElement("form");form.style.cssText="display:flex;gap:8px";
@@ -96,12 +138,14 @@ async function loadComments(postId,container){
  try{const snap=await getDocs(query(collection(db,"posts",postId,"comments"),orderBy("createdAt","asc"),limit(50)));container.replaceChildren();for(const item of snap.docs){const data=item.data(),profile=await getProfile(data.authorId);const row=document.createElement("div");row.style.cssText="background:#f5f7f9;border-radius:9px;padding:8px 10px";row.append(safeText("strong",profile.displayName||"Member"),safeText("span",": "+data.text));container.append(row);}if(snap.empty)container.append(safeText("span","No comments yet.","muted"));}catch(error){console.error(error);container.textContent="Comments could not load.";}
 }
 async function startFeed() {
-  const q=query(collection(db,"posts"),orderBy("createdAt","desc"),limit(30));
+  try { await loadBlockedUserIds(); } catch(error) { console.error("Could not load block list",error); }
+  const q=query(collection(db,"posts"),orderBy("createdAt","desc"),limit(50));
   stopFeed=onSnapshot(q,async snap=>{
     feed.replaceChildren();
-    if(snap.empty){feedEmpty.hidden=false;return;}
+    const visible=snap.docs.filter(item=>!blockedUserIds.has(item.data().authorId));
+    if(!visible.length){feedEmpty.hidden=false;return;}
     feedEmpty.hidden=true;
-    for(const item of snap.docs){
+    for(const item of visible){
       const post={id:item.id,...item.data()};
       try{
         const profile=await getProfile(post.authorId);
@@ -121,7 +165,7 @@ function startStories(){
     const now=Date.now();
     const active=snap.docs.filter(item=>{
       const expiry=item.data().expiresAt;
-      return expiry?.toDate && expiry.toDate().getTime()>now;
+      return expiry?.toDate && expiry.toDate().getTime()>now && !blockedUserIds.has(item.data().authorId);
     });
     if(!active.length){list.textContent="No active stories yet. Share a photo to start.";return;}
     for(const item of active){
@@ -194,6 +238,16 @@ async function loadSavedPosts(){
  }catch(error){console.error(error);list.textContent="Saved posts could not load. Check Firestore rules.";}
 }
 
+async function loadVideos(){
+ const list=$("videosList");list.textContent="Loading videos…";
+ try{
+  const snap=await getDocs(query(collection(db,"posts"),where("mediaType","==","video"),limit(50)));
+  const items=snap.docs.filter(item=>!blockedUserIds.has(item.data().authorId)).sort((a,b)=>(b.data().createdAt?.seconds||0)-(a.data().createdAt?.seconds||0));
+  list.replaceChildren();
+  if(!items.length){list.textContent="No videos to show yet.";return;}
+  for(const item of items){const post={id:item.id,...item.data()},profile=await getProfile(post.authorId),liked=(await getDoc(doc(db,"posts",item.id,"likes",currentUser.uid))).exists();list.append(renderPost(post,profile,liked));}
+ }catch(error){console.error(error);list.textContent="Videos could not load. Check Firestore rules and indexes.";}
+}
 async function loadGroups(){
  const list=$("groupsList");list.textContent="Loading groups…";
  try{const snap=await getDocs(query(collection(db,"groups"),orderBy("createdAt","desc"),limit(50)));list.replaceChildren();if(snap.empty){list.textContent="No groups yet. Create the first community.";return;}for(const item of snap.docs){const d=item.data(),row=document.createElement("div");row.style.cssText="padding:12px 0;border-top:1px solid #edf0f4";row.append(safeText("strong",d.name||"Group"),safeText("p",d.description||"","muted"));const join=safeText("button","Join group","primary");join.type="button";join.addEventListener("click",async()=>{join.disabled=true;try{await setDoc(doc(db,"groupMembers",item.id+"_"+currentUser.uid),{groupId:item.id,uid:currentUser.uid,createdAt:serverTimestamp()});join.textContent="Joined";}catch(e){console.error(e);join.disabled=false;toast("Could not join group.");}});row.append(join);list.append(row);}}catch(e){console.error(e);list.textContent="Groups could not load. Check Firestore rules.";}
@@ -379,4 +433,4 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
 }
 
 $("chatForm").addEventListener("submit",async event=>{event.preventDefault();const textValue=$("chatInput").value.trim();if(!textValue||!activeConversationId)return;const button=$("chatForm").querySelector("button");button.disabled=true;try{await addDoc(collection(db,"conversations",activeConversationId,"messages"),{authorId:currentUser.uid,text:textValue,createdAt:serverTimestamp()});await updateDoc(doc(db,"conversations",activeConversationId),{updatedAt:serverTimestamp()});$("chatInput").value="";}catch(error){console.error(error);toast("Message could not be sent.");}finally{button.disabled=false;}});
-document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.view;document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===view));$("feedTitle").textContent=view==="Home"?"Your feed":view;const friends=$("friendsPanel"),messages=$("messagesPanel"),requests=$("friendRequestsPanel"),notifications=$("notificationsPanel"),saved=$("savedPanel");friends.hidden=view!=="Friends"||!currentUser;messages.hidden=view!=="Messages"||!currentUser;requests.hidden=view!=="Friends"||!currentUser;notifications.hidden=view!=="Notifications"||!currentUser;saved.hidden=view!=="Saved"||!currentUser;$("groupsPanel").hidden=view!=="Groups"||!currentUser;$("pagesPanel").hidden=view!=="Pages"||!currentUser;$("eventsPanel").hidden=view!=="Events"||!currentUser;if(view==="Friends"&&currentUser)loadFriends();if(view==="Notifications"&&currentUser)loadNotifications();if(view==="Saved"&&currentUser)loadSavedPosts();if(view==="Groups"&&currentUser)loadGroups();if(view==="Pages"&&currentUser)loadPages();if(view==="Events"&&currentUser)loadEvents();if(view==="Messages"&&currentUser){$("chatWindow").hidden=!activeConversationId;$("messagesList").hidden=false;}if(view==="Profile"&&currentUser){$("profileEditor").scrollIntoView({behavior:"smooth"});}if(view==="Home"){$("peopleResults").hidden=true;}}));
+document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.view;document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===view));$("feedTitle").textContent=view==="Home"?"Your feed":view;const friends=$("friendsPanel"),messages=$("messagesPanel"),requests=$("friendRequestsPanel"),notifications=$("notificationsPanel"),saved=$("savedPanel"),videos=$("videosPanel"),settings=$("settingsPanel");friends.hidden=view!=="Friends"||!currentUser;messages.hidden=view!=="Messages"||!currentUser;requests.hidden=view!=="Friends"||!currentUser;notifications.hidden=view!=="Notifications"||!currentUser;saved.hidden=view!=="Saved"||!currentUser;videos.hidden=view!=="Videos"||!currentUser;settings.hidden=view!=="Settings"||!currentUser;$("groupsPanel").hidden=view!=="Groups"||!currentUser;$("pagesPanel").hidden=view!=="Pages"||!currentUser;$("eventsPanel").hidden=view!=="Events"||!currentUser;if(view==="Friends"&&currentUser)loadFriends();if(view==="Notifications"&&currentUser)loadNotifications();if(view==="Saved"&&currentUser)loadSavedPosts();if(view==="Videos"&&currentUser)loadVideos();if(view==="Settings"&&currentUser)loadBlockedUsers();if(view==="Groups"&&currentUser)loadGroups();if(view==="Pages"&&currentUser)loadPages();if(view==="Events"&&currentUser)loadEvents();if(view==="Messages"&&currentUser){$("chatWindow").hidden=!activeConversationId;$("messagesList").hidden=false;}if(view==="Profile"&&currentUser){$("profileEditor").scrollIntoView({behavior:"smooth"});}if(view==="Home"){$("peopleResults").hidden=true;}}));
