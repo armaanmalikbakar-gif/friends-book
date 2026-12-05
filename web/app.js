@@ -12,6 +12,8 @@ const feed = $("liveFeed");
 const authForm = $("authForm");
 let registerMode = false;
 let stopFeed = null;
+let stopChat = null;
+let activeConversationId = null;
 let currentUser = null;
 let auth = null;
 let db = null;
@@ -34,7 +36,7 @@ function setSignedIn(user) {
   $("accountBtn").textContent = user ? "↪" : "◉";
   if (stopFeed) { stopFeed(); stopFeed = null; }
   feed.replaceChildren();
-  if (user) { startFeed(); loadFriendRequests(); loadProfileEditor(); } else { $("friendRequestsPanel").hidden=true; }
+  if (user) { startFeed(); loadFriendRequests(); loadProfileEditor(); } else { $("friendRequestsPanel").hidden=true; if(stopChat){stopChat();stopChat=null;} activeConversationId=null; }
 }
 function formatDate(value) {
   if (!value?.toDate) return "Just now";
@@ -119,14 +121,40 @@ async function loadFriendRequests(){
     }
   }catch(error){console.error(error);list.textContent="Friend requests could not load. Check Firestore rules.";}
 }
+async function openChat(friendUid,friendName){
+ try{
+  const accepted=await Promise.all([
+   getDocs(query(collection(db,"friendRequests"),where("fromUid","==",currentUser.uid),where("toUid","==",friendUid),where("status","==","accepted"),limit(1))),
+   getDocs(query(collection(db,"friendRequests"),where("fromUid","==",friendUid),where("toUid","==",currentUser.uid),where("status","==","accepted"),limit(1)))
+  ]);
+  if(accepted.every(s=>s.empty)){toast("Messaging is available only after a friend request is accepted.");return;}
+  const members=[currentUser.uid,friendUid].sort(),conversationId=members.join("_");
+  const conversationRef=doc(db,"conversations",conversationId),conversation=await getDoc(conversationRef);
+  if(!conversation.exists())await setDoc(conversationRef,{memberIds:members,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  activeConversationId=conversationId;
+  $("messagesPanel").hidden=false;$("chatWindow").hidden=false;$("messagesList").hidden=true;$("chatTitle").textContent="Chat with "+friendName;
+  if(stopChat){stopChat();stopChat=null;}
+  stopChat=onSnapshot(query(collection(db,"conversations",conversationId,"messages"),orderBy("createdAt","asc"),limit(100)),snapshot=>{
+   const box=$("chatMessages");box.replaceChildren();
+   for(const item of snapshot.docs){const data=item.data(),mine=data.authorId===currentUser.uid;const bubble=document.createElement("div");bubble.textContent=data.text;bubble.style.cssText="max-width:85%;justify-self:"+(mine?"end":"start")+";background:"+(mine?"#eaf0f6":"#f3f5f8")+";padding:9px 12px;border-radius:12px;white-space:pre-wrap";box.append(bubble);}
+   box.scrollTop=box.scrollHeight;
+  },error=>{console.error(error);toast("Messages could not load. Check Firestore rules.");});
+ }catch(error){console.error(error);toast("Could not open this conversation.");}
+}
+async function loadNotifications(){
+ const list=$("notificationsList");list.textContent="Loading…";
+ try{const snap=await getDocs(query(collection(db,"notifications"),where("recipientUid","==",currentUser.uid),limit(50)));const items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));list.replaceChildren();if(!items.length){list.textContent="No notifications yet.";return;}for(const item of items){const row=document.createElement("div");row.style.cssText="padding:12px 0;border-top:1px solid #edf0f4";row.append(safeText("strong",item.title||"Update"),safeText("div",item.body||"","muted"));list.append(row);if(!item.read){try{await updateDoc(doc(db,"notifications",item.id),{read:true});}catch(e){console.warn(e);}}}}
+ catch(error){console.error(error);list.textContent="Notifications could not load. Check Firestore rules.";}
+}
 async function loadFriends(){
  const panel=$("friendsPanel"),list=$("friendsList");panel.hidden=false;list.textContent="Loading friends…";
- try{const [sent,received]=await Promise.all([getDocs(query(collection(db,"friendRequests"),where("fromUid","==",currentUser.uid),where("status","==","accepted"),limit(100))),getDocs(query(collection(db,"friendRequests"),where("toUid","==",currentUser.uid),where("status","==","accepted"),limit(100)))]);const ids=new Set();sent.docs.forEach(d=>ids.add(d.data().toUid));received.docs.forEach(d=>ids.add(d.data().fromUid));list.replaceChildren();if(!ids.size){list.textContent="No friends yet. Search for people to connect.";return;}for(const uid of ids){const p=await getProfile(uid);const row=document.createElement("div");row.style.cssText="padding:10px 0;border-top:1px solid #edf0f4";row.append(safeText("strong",p.displayName||"Friends Book member"));list.append(row);}}catch(error){console.error(error);list.textContent="Friends could not load. Check Firestore rules and indexes.";}
+ try{const [sent,received]=await Promise.all([getDocs(query(collection(db,"friendRequests"),where("fromUid","==",currentUser.uid),where("status","==","accepted"),limit(100))),getDocs(query(collection(db,"friendRequests"),where("toUid","==",currentUser.uid),where("status","==","accepted"),limit(100)))]);const ids=new Set();sent.docs.forEach(d=>ids.add(d.data().toUid));received.docs.forEach(d=>ids.add(d.data().fromUid));list.replaceChildren();if(!ids.size){list.textContent="No friends yet. Search for people to connect.";return;}for(const uid of ids){const p=await getProfile(uid);const row=document.createElement("div");row.style.cssText="padding:10px 0;border-top:1px solid #edf0f4";const name=safeText("strong",p.displayName||"Friends Book member");const message=safeText("button","Message");message.type="button";message.style.cssText="margin-left:12px;border:1px solid #d8e0e8;background:#fff;color:#183653;padding:7px 12px;border-radius:9px";message.addEventListener("click",()=>openChat(uid,p.displayName||"Friend"));row.append(name,message);list.append(row);}}catch(error){console.error(error);list.textContent="Friends could not load. Check Firestore rules and indexes.";}
 }
 async function respondFriendRequest(id,status,accept,decline){
   accept.disabled=true;decline.disabled=true;
   try{
     await updateDoc(doc(db,"friendRequests",id),{status});
+    if(status==="accepted"){const req=await getDoc(doc(db,"friendRequests",id));const data=req.data();await addDoc(collection(db,"notifications"),{actorUid:currentUser.uid,recipientUid:data.fromUid,title:"Friend request accepted",body:(currentUser.displayName||"A member")+" accepted your friend request.",type:"friend_accepted",read:false,createdAt:serverTimestamp()});}
     toast(status==="accepted"?"Friend request accepted.":"Friend request declined.");
     loadFriendRequests();
   }catch(error){console.error(error);accept.disabled=false;decline.disabled=false;toast("Could not update this request.");}
@@ -251,6 +279,7 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
             const existing=await getDocs(query(collection(db,"friendRequests"),where("fromUid","==",auth.currentUser.uid),where("toUid","==",person.id),where("status","==","pending"),limit(1)));
             if(!existing.empty){add.textContent="Request sent";return;}
             await addDoc(collection(db,"friendRequests"),{fromUid:auth.currentUser.uid,toUid:person.id,status:"pending",createdAt:serverTimestamp()});
+            await addDoc(collection(db,"notifications"),{actorUid:auth.currentUser.uid,recipientUid:person.id,title:"New friend request",body:(auth.currentUser.displayName||"Someone")+" sent you a friend request.",type:"friend_request",read:false,createdAt:serverTimestamp()});
             add.textContent="Request sent";toast("Friend request sent.");
           }catch(error){console.error(error);add.disabled=false;toast("Could not send request. Check Firestore rules.");}
         });
@@ -260,4 +289,5 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
   });
 }
 
-document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.view;document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===view));$("feedTitle").textContent=view==="Home"?"Your feed":view;const friends=$("friendsPanel"),messages=$("messagesPanel"),requests=$("friendRequestsPanel");friends.hidden=view!=="Friends"||!currentUser;messages.hidden=view!=="Messages"||!currentUser;requests.hidden=view!=="Friends"||!currentUser;if(view==="Friends"&&currentUser)loadFriends();if(view==="Home"){$("peopleResults").hidden=true;}}));
+$("chatForm").addEventListener("submit",async event=>{event.preventDefault();const textValue=$("chatInput").value.trim();if(!textValue||!activeConversationId)return;const button=$("chatForm").querySelector("button");button.disabled=true;try{await addDoc(collection(db,"conversations",activeConversationId,"messages"),{authorId:currentUser.uid,text:textValue,createdAt:serverTimestamp()});await updateDoc(doc(db,"conversations",activeConversationId),{updatedAt:serverTimestamp()});$("chatInput").value="";}catch(error){console.error(error);toast("Message could not be sent.");}finally{button.disabled=false;}});
+document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.view;document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===view));$("feedTitle").textContent=view==="Home"?"Your feed":view;const friends=$("friendsPanel"),messages=$("messagesPanel"),requests=$("friendRequestsPanel"),notifications=$("notificationsPanel");friends.hidden=view!=="Friends"||!currentUser;messages.hidden=view!=="Messages"||!currentUser;requests.hidden=view!=="Friends"||!currentUser;notifications.hidden=view!=="Notifications"||!currentUser;if(view==="Friends"&&currentUser)loadFriends();if(view==="Notifications"&&currentUser)loadNotifications();if(view==="Messages"&&currentUser){$("chatWindow").hidden=!activeConversationId;$("messagesList").hidden=false;}if(view==="Home"){$("peopleResults").hidden=true;}}));
