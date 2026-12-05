@@ -28,12 +28,13 @@ function setSignedIn(user) {
   currentUser = user;
   authPanel.hidden = Boolean(user);
   composer.hidden = !user;
+  $("profileEditor").hidden = !user;
   feedEmpty.hidden = Boolean(user);
   $("accountBtn").title = user ? "Sign out" : "Sign in";
   $("accountBtn").textContent = user ? "↪" : "◉";
   if (stopFeed) { stopFeed(); stopFeed = null; }
   feed.replaceChildren();
-  if (user) { startFeed(); loadFriendRequests(); } else { $("friendRequestsPanel").hidden=true; }
+  if (user) { startFeed(); loadFriendRequests(); loadProfileEditor(); } else { $("friendRequestsPanel").hidden=true; }
 }
 function formatDate(value) {
   if (!value?.toDate) return "Just now";
@@ -78,6 +79,13 @@ async function startFeed() {
       }catch(error){console.error("Could not render post",error);}
     }
   },error=>{console.error(error);toast("Feed could not load. Check Firestore rules and indexes.");});
+}
+async function loadProfileEditor(){
+  try{
+    const profile=await getProfile(currentUser.uid);
+    $("profileName").value=profile.displayName||currentUser.displayName||"";
+    $("profileBio").value=profile.bio||"";
+  }catch(error){console.error(error);toast("Profile could not be loaded.");}
 }
 async function loadFriendRequests(){
   const panel=$("friendRequestsPanel"),list=$("friendRequestsList");
@@ -166,6 +174,18 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
   $("accountBtn").addEventListener("click",async()=>{
     if(auth.currentUser){await signOut(auth);toast("You have signed out.");}
     else authPanel.scrollIntoView({behavior:"smooth"});
+  });
+  $("saveProfile").addEventListener("click",async()=>{
+    const displayName=$("profileName").value.trim(),bio=$("profileBio").value.trim();
+    if(displayName.length<2){toast("Name must contain at least 2 characters.");return;}
+    $("saveProfile").disabled=true;
+    try{
+      await updateDoc(doc(db,"users",auth.currentUser.uid),{displayName,bio,updatedAt:serverTimestamp()});
+      await updateProfile(auth.currentUser,{displayName});
+      profileCache.delete(auth.currentUser.uid);
+      toast("Profile updated.");
+    }catch(error){console.error(error);toast("Profile update failed. Check Firestore rules.");}
+    finally{$("saveProfile").disabled=false;}
   });
   const mediaInput=$("mediaFile");
   $("photoBtn").addEventListener("click",()=>{mediaInput.accept="image/*";mediaInput.click();});
