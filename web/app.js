@@ -65,7 +65,24 @@ function renderPost(post, profile, liked) {
   const like=safeText("button",`${liked?"♥":"♡"} Like · ${post.likeCount||0}`);
   like.addEventListener("click",()=>toggleLike(post.id,liked,like));
   const commentButton=safeText("button","Comment");
-  actions.append(like,commentButton,safeText("button","Share"));card.append(actions);
+  const shareButton=safeText("button","Share");
+  shareButton.addEventListener("click",async()=>{
+    const shareText=[profile.displayName||"Friends Book member",post.text||"",post.mediaUrl||""].filter(Boolean).join("\n");
+    try{if(navigator.share)await navigator.share({title:"Friends Book post",text:shareText});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(shareText);toast("Post details copied.");}else toast("Sharing is unavailable in this browser.");}catch(error){if(error.name!=="AbortError")toast("Could not share this post.");}
+  });
+  const saveButton=safeText("button","Save");
+  saveButton.addEventListener("click",async()=>{
+    if(!currentUser)return;
+    saveButton.disabled=true;
+    const savedRef=doc(db,"savedPosts",currentUser.uid+"_"+post.id);
+    try{
+      const saved=await getDoc(savedRef);
+      if(saved.exists()){await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js").then(m=>m.deleteDoc(savedRef));saveButton.textContent="Save";toast("Removed from saved posts.");}
+      else{await setDoc(savedRef,{uid:currentUser.uid,postId:post.id,savedAt:serverTimestamp()});saveButton.textContent="Saved";toast("Post saved.");}
+    }catch(error){console.error(error);toast("Could not update saved posts.");}
+    finally{saveButton.disabled=false;}
+  });
+  actions.append(like,commentButton,shareButton,saveButton);card.append(actions);
   const comments=document.createElement("div");comments.hidden=true;comments.style.cssText="border-top:1px solid #edf0f4;margin-top:10px;padding-top:10px";
   const commentList=document.createElement("div");commentList.style.cssText="display:grid;gap:8px;margin-bottom:10px";
   const form=document.createElement("form");form.style.cssText="display:flex;gap:8px";
@@ -165,6 +182,16 @@ async function openChat(friendUid,friendName){
    box.scrollTop=box.scrollHeight;
   },error=>{console.error(error);toast("Messages could not load. Check Firestore rules.");});
  }catch(error){console.error(error);toast("Could not open this conversation.");}
+}
+async function loadSavedPosts(){
+ const list=$("savedList");list.textContent="Loading saved posts…";
+ try{
+  const snap=await getDocs(query(collection(db,"savedPosts"),where("uid","==",currentUser.uid),limit(50)));
+  const ids=snap.docs.map(item=>item.data().postId);list.replaceChildren();
+  if(!ids.length){list.textContent="You have not saved any posts yet.";return;}
+  for(const id of ids){const postSnap=await getDoc(doc(db,"posts",id));if(!postSnap.exists())continue;const post={id:postSnap.id,...postSnap.data()};const profile=await getProfile(post.authorId);const liked=(await getDoc(doc(db,"posts",id,"likes",currentUser.uid))).exists();list.append(renderPost(post,profile,liked));}
+  if(!list.childElementCount)list.textContent="Saved posts are no longer available.";
+ }catch(error){console.error(error);list.textContent="Saved posts could not load. Check Firestore rules.";}
 }
 async function loadNotifications(){
  const list=$("notificationsList");list.textContent="Loading…";
@@ -333,4 +360,4 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
 }
 
 $("chatForm").addEventListener("submit",async event=>{event.preventDefault();const textValue=$("chatInput").value.trim();if(!textValue||!activeConversationId)return;const button=$("chatForm").querySelector("button");button.disabled=true;try{await addDoc(collection(db,"conversations",activeConversationId,"messages"),{authorId:currentUser.uid,text:textValue,createdAt:serverTimestamp()});await updateDoc(doc(db,"conversations",activeConversationId),{updatedAt:serverTimestamp()});$("chatInput").value="";}catch(error){console.error(error);toast("Message could not be sent.");}finally{button.disabled=false;}});
-document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.view;document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===view));$("feedTitle").textContent=view==="Home"?"Your feed":view;const friends=$("friendsPanel"),messages=$("messagesPanel"),requests=$("friendRequestsPanel"),notifications=$("notificationsPanel");friends.hidden=view!=="Friends"||!currentUser;messages.hidden=view!=="Messages"||!currentUser;requests.hidden=view!=="Friends"||!currentUser;notifications.hidden=view!=="Notifications"||!currentUser;if(view==="Friends"&&currentUser)loadFriends();if(view==="Notifications"&&currentUser)loadNotifications();if(view==="Messages"&&currentUser){$("chatWindow").hidden=!activeConversationId;$("messagesList").hidden=false;}if(view==="Home"){$("peopleResults").hidden=true;}}));
+document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.view;document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===view));$("feedTitle").textContent=view==="Home"?"Your feed":view;const friends=$("friendsPanel"),messages=$("messagesPanel"),requests=$("friendRequestsPanel"),notifications=$("notificationsPanel"),saved=$("savedPanel");friends.hidden=view!=="Friends"||!currentUser;messages.hidden=view!=="Messages"||!currentUser;requests.hidden=view!=="Friends"||!currentUser;notifications.hidden=view!=="Notifications"||!currentUser;saved.hidden=view!=="Saved"||!currentUser;if(view==="Friends"&&currentUser)loadFriends();if(view==="Notifications"&&currentUser)loadNotifications();if(view==="Saved"&&currentUser)loadSavedPosts();if(view==="Messages"&&currentUser){$("chatWindow").hidden=!activeConversationId;$("messagesList").hidden=false;}if(view==="Home"){$("peopleResults").hidden=true;}}));
