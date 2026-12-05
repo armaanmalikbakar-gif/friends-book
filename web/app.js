@@ -191,7 +191,7 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
         const credential=await createUserWithEmailAndPassword(auth,email,password);
         await updateProfile(credential.user,{displayName:name});
         await setDoc(doc(db,"users",credential.user.uid),{
-          uid:credential.user.uid,displayName:name,email,username:email.split("@")[0].toLowerCase(),photoUrl:null,bio:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+          uid:credential.user.uid,displayName:name,username:email.split("@")[0].toLowerCase(),photoUrl:null,bio:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
         });
         toast("Your Friends Book account is ready.");
       }else{
