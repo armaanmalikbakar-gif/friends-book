@@ -12,6 +12,7 @@ const feed = $("liveFeed");
 const authForm = $("authForm");
 let registerMode = false;
 let stopFeed = null;
+let stopStories = null;
 let stopChat = null;
 let activeConversationId = null;
 let currentUser = null;
@@ -36,7 +37,7 @@ function setSignedIn(user) {
   $("accountBtn").textContent = user ? "↪" : "◉";
   if (stopFeed) { stopFeed(); stopFeed = null; }
   feed.replaceChildren();
-  if (user) { startFeed(); loadFriendRequests(); loadProfileEditor(); } else { $("friendRequestsPanel").hidden=true; if(stopChat){stopChat();stopChat=null;} activeConversationId=null; }
+  if (user) { startFeed(); startStories(); loadFriendRequests(); loadProfileEditor(); } else { if(stopStories){stopStories();stopStories=null;} $("storiesPanel").hidden=true; $("friendRequestsPanel").hidden=true; if(stopChat){stopChat();stopChat=null;} activeConversationId=null; }
 }
 function formatDate(value) {
   if (!value?.toDate) return "Just now";
@@ -93,6 +94,30 @@ async function startFeed() {
     }
   },error=>{console.error(error);toast("Feed could not load. Check Firestore rules and indexes.");});
 }
+
+function startStories(){
+  const panel=$("storiesPanel"),list=$("storiesList");
+  panel.hidden=false;
+  if(stopStories)stopStories();
+  stopStories=onSnapshot(query(collection(db,"stories"),orderBy("createdAt","desc"),limit(50)),async snap=>{
+    list.replaceChildren();
+    const now=Date.now();
+    const active=snap.docs.filter(item=>{
+      const expiry=item.data().expiresAt;
+      return expiry?.toDate && expiry.toDate().getTime()>now;
+    });
+    if(!active.length){list.textContent="No active stories yet. Share a photo to start.";return;}
+    for(const item of active){
+      const data=item.data(),profile=await getProfile(data.authorId);
+      const card=document.createElement("div");
+      card.style.cssText="min-width:120px;max-width:150px;flex:0 0 120px;border:1px solid #e5eaf0;border-radius:12px;overflow:hidden;background:#f5f7f9";
+      const img=document.createElement("img");img.src=data.mediaUrl;img.alt="Story by "+(profile.displayName||"member");img.loading="lazy";img.style.cssText="width:100%;height:150px;object-fit:cover";
+      const name=safeText("div",profile.displayName||"Member");name.style.cssText="padding:8px;font-weight:700;font-size:12px";
+      card.append(img,name);list.append(card);
+    }
+  },error=>{console.error(error);list.textContent="Stories could not load. Check Firestore rules and indexes.";});
+}
+
 async function loadProfileEditor(){
   try{
     const profile=await getProfile(currentUser.uid);
@@ -231,6 +256,23 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
     }catch(error){console.error(error);toast("Profile update failed. Check Firestore rules.");}
     finally{$("saveProfile").disabled=false;}
   });
+
+  const storyInput=$("storyFile");
+  $("addStoryBtn").addEventListener("click",()=>storyInput.click());
+  storyInput.addEventListener("change",async()=>{
+    const file=storyInput.files?.[0];if(!file)return;
+    if(!file.type.startsWith("image/")||file.size>5*1024*1024){toast("Choose an image under 5 MB.");storyInput.value="";return;}
+    const button=$("addStoryBtn");button.disabled=true;
+    try{
+      const path="stories/"+auth.currentUser.uid+"/"+Date.now()+"_"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+      const uploaded=await uploadBytes(storageRef(storage,path),file,{contentType:file.type});
+      const mediaUrl=await getDownloadURL(uploaded.ref);
+      await addDoc(collection(db,"stories"),{authorId:auth.currentUser.uid,mediaUrl,createdAt:serverTimestamp(),expiresAt:new Date(Date.now()+24*60*60*1000)});
+      toast("Your story is live for 24 hours.");
+    }catch(error){console.error(error);toast("Story upload failed. Check Storage and Firestore rules.");}
+    finally{button.disabled=false;storyInput.value="";}
+  });
+
   const mediaInput=$("mediaFile");
   $("photoBtn").addEventListener("click",()=>{mediaInput.accept="image/*";mediaInput.click();});
   $("videoBtn").addEventListener("click",()=>{mediaInput.accept="video/*";mediaInput.click();});
