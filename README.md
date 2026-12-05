@@ -47,3 +47,10 @@ This repository is still an active MVP build, not a finished public social netwo
 - Configure iOS separately before beginning the iPhone release.
 
 Do not publish the app until the remaining backend, safety, privacy and device-testing work is complete.
+
+
+## Website
+
+A responsive website foundation is available in `web/` with the white, gray and navy-blue design system. The current web implementation includes Firebase email/password auth, password reset, Firestore profile creation, live text feed and like/unlike support after the Firebase Web App is registered.
+
+Follow [web/SETUP.md](web/SETUP.md) to register the Web App in the existing `friends-book-9c249` Firebase project and deploy with Firebase Hosting. The website is not production-ready yet; remaining social features and security testing are listed in that guide.
