@@ -42,11 +42,11 @@ Do not replace production rules until the test project or emulator checks pass.
 
 ## Website deployment
 
-The repository includes `.firebaserc` and a GitHub Actions workflow at `.github/workflows/firebase-hosting.yml`. It is configured to deploy the `web/` folder to the live Firebase Hosting channel after website changes are pushed to `main`.
+The repository includes `.firebaserc` and a GitHub Actions workflow at `.github/workflows/firebase-hosting.yml`. After authentication is configured, it validates the website JavaScript and deploys Hosting plus the current Firestore and Storage rules when relevant files change on `main`.
 
-**One owner-only step is still required:** add a GitHub Actions repository secret named `FIREBASE_SERVICE_ACCOUNT_FRIENDS_BOOK_9C249` containing a Firebase deployment service-account JSON key for project `friends-book-9c249`. Create the key in Google Cloud/Firebase project IAM, grant only the roles required for Firebase Hosting deployment, and paste it directly into GitHub → repository Settings → Secrets and variables → Actions → New repository secret. Never send the key in chat or commit it to the repository. If you do not want to store a service-account key in GitHub, deploy from a trusted computer using Firebase CLI instead.
+**One owner-only step is still required:** add a GitHub Actions repository secret named `FIREBASE_SERVICE_ACCOUNT_FRIENDS_BOOK_9C249` containing a deployment service-account JSON key for project `friends-book-9c249`. The service account must have the project permissions needed to deploy Firebase Hosting, Firestore rules and Storage rules. Create/manage it through the project's Google Cloud IAM settings, then paste the JSON directly into GitHub → repository Settings → Secrets and variables → Actions → New repository secret. Never send the key in chat, paste it into an issue, or commit it to the repository. If you do not want a long-lived key in GitHub, deploy from a trusted computer using Firebase CLI while signed in as an authorized project owner instead.
 
-After the secret is added, push a change under `web/` or run the workflow manually from GitHub Actions. The workflow run must finish successfully before a public URL can be considered live. Confirm the actual Hosting URL in Firebase Console → Hosting.
+The workflow has already run its JavaScript syntax check successfully, but deployment stopped because this secret is not configured yet. After the secret is added, run the workflow manually from GitHub Actions. The workflow must finish successfully before a public URL can be considered live. Confirm the actual Hosting URL in Firebase Console → Hosting.
 
 ## Still required before calling the website production-ready
 
