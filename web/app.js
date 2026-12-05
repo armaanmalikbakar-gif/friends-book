@@ -61,8 +61,19 @@ function renderPost(post, profile, liked) {
   const actions=document.createElement("div"); actions.className="post-actions";
   const like=safeText("button",`${liked?"♥":"♡"} Like · ${post.likeCount||0}`);
   like.addEventListener("click",()=>toggleLike(post.id,liked,like));
-  actions.append(like,safeText("button","Comment"),safeText("button","Share"));
-  card.append(actions); return card;
+  const commentButton=safeText("button","Comment");
+  actions.append(like,commentButton,safeText("button","Share"));card.append(actions);
+  const comments=document.createElement("div");comments.hidden=true;comments.style.cssText="border-top:1px solid #edf0f4;margin-top:10px;padding-top:10px";
+  const commentList=document.createElement("div");commentList.style.cssText="display:grid;gap:8px;margin-bottom:10px";
+  const form=document.createElement("form");form.style.cssText="display:flex;gap:8px";
+  const input=document.createElement("input");input.placeholder="Write a comment…";input.maxLength=2000;input.required=true;input.style.cssText="min-width:0;flex:1;border:1px solid #e5eaf0;border-radius:9px;padding:10px";
+  const send=safeText("button","Send","primary");send.type="submit";form.append(input,send);comments.append(commentList,form);card.append(comments);
+  commentButton.addEventListener("click",async()=>{comments.hidden=!comments.hidden;if(!comments.hidden)await loadComments(post.id,commentList);});
+  form.addEventListener("submit",async event=>{event.preventDefault();const value=input.value.trim();if(!value)return;send.disabled=true;try{await addDoc(collection(db,"posts",post.id,"comments"),{authorId:currentUser.uid,text:value,createdAt:serverTimestamp()});input.value="";await loadComments(post.id,commentList);}catch(error){console.error(error);toast("Comment could not be saved.");}finally{send.disabled=false;}});
+  return card;
+}
+async function loadComments(postId,container){
+ try{const snap=await getDocs(query(collection(db,"posts",postId,"comments"),orderBy("createdAt","asc"),limit(50)));container.replaceChildren();for(const item of snap.docs){const data=item.data(),profile=await getProfile(data.authorId);const row=document.createElement("div");row.style.cssText="background:#f5f7f9;border-radius:9px;padding:8px 10px";row.append(safeText("strong",profile.displayName||"Member"),safeText("span",": "+data.text));container.append(row);}if(snap.empty)container.append(safeText("span","No comments yet.","muted"));}catch(error){console.error(error);container.textContent="Comments could not load.";}
 }
 async function startFeed() {
   const q=query(collection(db,"posts"),orderBy("createdAt","desc"),limit(30));
@@ -107,6 +118,10 @@ async function loadFriendRequests(){
       actions.append(accept,decline);row.append(name,actions);list.append(row);
     }
   }catch(error){console.error(error);list.textContent="Friend requests could not load. Check Firestore rules.";}
+}
+async function loadFriends(){
+ const panel=$("friendsPanel"),list=$("friendsList");panel.hidden=false;list.textContent="Loading friends…";
+ try{const [sent,received]=await Promise.all([getDocs(query(collection(db,"friendRequests"),where("fromUid","==",currentUser.uid),where("status","==","accepted"),limit(100))),getDocs(query(collection(db,"friendRequests"),where("toUid","==",currentUser.uid),where("status","==","accepted"),limit(100)))]);const ids=new Set();sent.docs.forEach(d=>ids.add(d.data().toUid));received.docs.forEach(d=>ids.add(d.data().fromUid));list.replaceChildren();if(!ids.size){list.textContent="No friends yet. Search for people to connect.";return;}for(const uid of ids){const p=await getProfile(uid);const row=document.createElement("div");row.style.cssText="padding:10px 0;border-top:1px solid #edf0f4";row.append(safeText("strong",p.displayName||"Friends Book member"));list.append(row);}}catch(error){console.error(error);list.textContent="Friends could not load. Check Firestore rules and indexes.";}
 }
 async function respondFriendRequest(id,status,accept,decline){
   accept.disabled=true;decline.disabled=true;
@@ -244,3 +259,5 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
     }catch(error){console.error(error);list.textContent="People search could not load. Check Firestore rules.";}
   });
 }
+
+document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{const view=button.dataset.view;document.querySelectorAll("[data-view]").forEach(item=>item.classList.toggle("active",item.dataset.view===view));$("feedTitle").textContent=view==="Home"?"Your feed":view;const friends=$("friendsPanel"),messages=$("messagesPanel"),requests=$("friendRequestsPanel");friends.hidden=view!=="Friends"||!currentUser;messages.hidden=view!=="Messages"||!currentUser;requests.hidden=view!=="Friends"||!currentUser;if(view==="Friends"&&currentUser)loadFriends();if(view==="Home"){$("peopleResults").hidden=true;}}));
