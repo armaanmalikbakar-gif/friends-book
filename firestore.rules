@@ -117,7 +117,11 @@ service cloud.firestore {
       match /messages/{messageId} {
         function member() {
           return signedIn()
-            && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds;
+            && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds
+            && notBlocked(
+              get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds[0],
+              get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds[1]
+            );
         }
         allow read: if member();
         allow create: if member()
