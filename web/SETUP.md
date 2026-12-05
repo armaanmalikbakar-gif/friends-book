@@ -41,8 +41,11 @@ The CLI prints the public Hosting URL after a successful deployment. No deployme
 - One-to-one messaging between accepted friends.
 - Notifications and 24-hour image stories.
 - Save/remove saved posts and native share/copy fallback.
-- Firestore and Storage rules for the implemented collections.
+- Groups: create and join communities.
+- Pages: create and follow pages.
+- Events: create events and RSVP interest.
+- Firestore rules for profiles, posts, social connections, chats, stories, saved posts, groups, pages, events, reports and blocks; Storage rules for profile, story and post media.
 
 ## Not yet production-ready
 
-Groups, Pages, Events, cover photos, account/privacy settings, block/report user interfaces, admin moderation, robust post discovery, required Firestore indexes, accessibility review, abuse prevention, and end-to-end mobile/desktop testing still need implementation and verification. This repository has not been deployed or runtime-tested in production.
+Cover photos, account/privacy settings, block/report user interfaces, admin moderation, robust post discovery, production indexes if prompted by Firestore, accessibility review, abuse prevention, and end-to-end mobile/desktop testing still need implementation and verification. This repository has not been deployed or runtime-tested in production.
