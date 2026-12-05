@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142b4a"><meta name="description" content="Friends Book — a thoughtful place to connect.">
+<title>Friends Book — Connect with your people</title>
+<style>
+:root{--navy:#183653;--navy2:#244b70;--ink:#172536;--muted:#718096;--line:#e5eaf0;--page:#f3f5f8;--white:#fff;--soft:#edf1f5;--shadow:0 8px 28px rgba(22,42,64,.07)}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,input,textarea{font:inherit}button{cursor:pointer}.topbar{height:68px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:26px;padding:0 max(24px,calc((100vw - 1440px)/2));position:sticky;top:0;z-index:10}.brand{display:flex;align-items:center;gap:10px;color:var(--navy);font-weight:800;font-size:21px;letter-spacing:-.7px;white-space:nowrap}.brandmark{width:36px;height:36px;border-radius:11px;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800}.search{flex:1;max-width:440px;position:relative}.search input{width:100%;border:0;background:var(--page);padding:12px 16px 12px 42px;border-radius:12px;outline:none}.search:before{content:"⌕";position:absolute;left:15px;top:5px;font-size:25px;color:var(--muted)}.top-actions{margin-left:auto;display:flex;gap:9px}.iconbtn{border:0;background:var(--soft);color:var(--navy);width:40px;height:40px;border-radius:12px;font-size:18px}.layout{max-width:1440px;margin:26px auto;padding:0 24px;display:grid;grid-template-columns:245px minmax(0,660px) 285px;gap:24px;align-items:start}.panel,.card{background:#fff;border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow)}.sidebar{padding:14px;position:sticky;top:88px}.navitem{width:100%;display:flex;align-items:center;gap:13px;border:0;background:transparent;color:#536276;padding:12px;border-radius:11px;text-align:left;font-weight:600;margin:2px 0}.navitem .ico{width:24px;text-align:center;font-size:18px}.navitem.active{background:#eaf0f6;color:var(--navy)}.side-label{font-size:11px;letter-spacing:1.1px;color:#9aa5b3;font-weight:800;padding:17px 12px 6px}.side-foot{border-top:1px solid var(--line);margin-top:16px;padding:15px 10px 3px;color:#8793a2;font-size:12px}.main{min-width:0}.welcome{padding:23px 24px;margin-bottom:17px;background:linear-gradient(115deg,#183653,#294f75);color:#fff;border:0}.welcome h1{font-size:25px;line-height:1.2;margin:0 0 7px;letter-spacing:-.6px}.welcome p{margin:0;color:#d4dfeb}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;font-weight:800;color:#b7c9da;margin-bottom:9px}.composer{padding:18px;margin-bottom:17px}.compose-row{display:flex;gap:12px;align-items:flex-start}.avatar{width:42px;height:42px;border-radius:50%;background:#dce5ee;color:var(--navy);display:grid;place-items:center;font-weight:800;flex:none}.compose-input{flex:1;min-height:45px;resize:vertical;border:0;background:var(--page);border-radius:12px;padding:12px 14px;outline:none}.compose-tools{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin-top:15px;padding-top:13px}.toolset{display:flex;gap:7px;flex-wrap:wrap}.tool{border:0;background:transparent;color:#647386;padding:8px 10px;border-radius:9px;font-size:13px}.tool:hover{background:var(--page)}.primary{border:0;background:var(--navy);color:#fff;padding:9px 18px;border-radius:10px;font-weight:700}.section-head{display:flex;align-items:center;justify-content:space-between;margin:21px 3px 12px}.section-head h2{font-size:17px;margin:0}.muted{color:var(--muted);font-size:13px}.empty{padding:38px 24px;text-align:center}.empty-icon{width:54px;height:54px;border-radius:16px;background:#edf2f7;color:var(--navy);display:grid;place-items:center;font-size:25px;margin:0 auto 14px}.empty h3{margin:0 0 6px;font-size:17px}.empty p{max-width:380px;margin:0 auto;color:var(--muted);font-size:13px}.rightcol{display:grid;gap:16px}.rightbox{padding:18px}.rightbox h3{font-size:15px;margin:0 0 13px}.quick{display:flex;gap:11px;align-items:center;padding:10px 0;border-top:1px solid #f0f2f5;color:#536276;font-size:13px}.quick:first-of-type{border-top:0}.quick b{display:block;color:var(--ink);font-size:13px}.quick-icon{width:34px;height:34px;border-radius:10px;background:#edf2f7;display:grid;place-items:center;color:var(--navy)}.notice{background:#f7f9fb;border:1px solid var(--line);padding:13px;border-radius:12px;font-size:12px;color:#69788a}.mobile-nav{display:none}.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#142b4a;color:#fff;padding:11px 17px;border-radius:11px;box-shadow:var(--shadow);z-index:30;font-size:13px}
+@media(max-width:1100px){.layout{grid-template-columns:215px minmax(0,1fr)}.rightcol{display:none}}
+@media(max-width:700px){.topbar{height:60px;padding:0 14px;gap:12px}.brand{font-size:18px}.brandmark{width:32px;height:32px}.search{max-width:none}.top-actions .hide-mobile{display:none}.layout{display:block;margin:14px auto;padding:0 12px}.sidebar{display:none}.welcome{padding:20px;border-radius:15px}.welcome h1{font-size:22px}.composer{padding:14px}.tool{padding:7px 5px;font-size:12px}.mobile-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:12}.mobile-nav button{border:0;background:transparent;color:#718096;font-size:10px;display:grid;gap:3px;justify-items:center}.mobile-nav button span{font-size:19px}.mobile-nav button.active{color:var(--navy);font-weight:800}body{padding-bottom:72px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+ <div class="brand"><span class="brandmark">F</span> Friends Book</div>
+ <label class="search"><input id="search" type="search" placeholder="Search people, posts and groups" aria-label="Search"></label>
+ <div class="top-actions"><button class="iconbtn hide-mobile" aria-label="Messages" data-view="Messages">✉</button><button class="iconbtn" aria-label="Notifications" data-view="Notifications">♧</button><button class="iconbtn hide-mobile" aria-label="Profile" data-view="Profile">◉</button></div>
+</header>
+<div class="layout">
+ <aside class="panel sidebar">
+  <button class="navitem active" data-view="Home"><span class="ico">⌂</span>Home</button>
+  <button class="navitem" data-view="Friends"><span class="ico">♧</span>Friends</button>
+  <button class="navitem" data-view="Messages"><span class="ico">✉</span>Messages</button>
+  <button class="navitem" data-view="Notifications"><span class="ico">♢</span>Notifications</button>
+  <div class="side-label">EXPLORE</div>
+  <button class="navitem" data-view="Groups"><span class="ico">◎</span>Groups</button>
+  <button class="navitem" data-view="Pages"><span class="ico">▤</span>Pages</button>
+  <button class="navitem" data-view="Videos"><span class="ico">▷</span>Videos</button>
+  <button class="navitem" data-view="Saved"><span class="ico">▱</span>Saved</button>
+  <div class="side-label">YOU</div>
+  <button class="navitem" data-view="Profile"><span class="ico">◉</span>My Profile</button>
+  <button class="navitem" data-view="Settings"><span class="ico">⚙</span>Settings</button>
+  <div class="side-foot">Friends Book · A place to connect</div>
+ </aside>
+ <main class="main">
+  <section class="card welcome"><div class="eyebrow">YOUR COMMUNITY, YOUR SPACE</div><h1>Good things happen when we connect.</h1><p>Share moments, find your people and build meaningful connections.</p></section>
+  <section class="card composer"><div class="compose-row"><div class="avatar">Y</div><textarea id="postText" class="compose-input" rows="2" placeholder="What's on your mind?"></textarea></div><div class="compose-tools"><div class="toolset"><button class="tool" data-action="photo">▧ Photo</button><button class="tool" data-action="video">▷ Video</button><button class="tool" data-action="feeling">☺ Feeling</button></div><button class="primary" id="postBtn">Create post</button></div></section>
+  <div class="section-head"><h2 id="feedTitle">Your feed</h2><span class="muted">Latest updates</span></div>
+  <section class="card empty" id="feedEmpty"><div class="empty-icon">⌂</div><h3>Your feed starts here</h3><p>When you connect with friends and follow pages, their updates will appear here. Create your first post to get started.</p></section>
+ </main>
+ <aside class="rightcol">
+  <section class="card rightbox"><h3>Explore Friends Book</h3><div class="quick"><span class="quick-icon">♧</span><span><b>Find people</b>Discover new connections</span></div><div class="quick"><span class="quick-icon">◎</span><span><b>Communities</b>Join conversations</span></div><div class="quick"><span class="quick-icon">▷</span><span><b>Watch</b>Explore shared videos</span></div></section>
+  <section class="card rightbox"><h3>Coming together</h3><div class="notice">Your community tools will appear here as each feature is connected to the secure Friends Book account and database.</div></section>
+ </aside>
+</div>
+<nav class="mobile-nav"><button class="active" data-view="Home"><span>⌂</span>Home</button><button data-view="Friends"><span>♧</span>Friends</button><button data-view="Messages"><span>✉</span>Chats</button><button data-view="Notifications"><span>♢</span>Alerts</button><button data-view="Profile"><span>◉</span>Profile</button></nav>
+<script>
+const titles={Home:"Your feed",Friends:"Friends",Messages:"Messages",Notifications:"Notifications",Groups:"Groups",Pages:"Pages",Videos:"Videos",Saved:"Saved posts",Profile:"My profile",Settings:"Settings"};
+function toast(message){const old=document.querySelector(".toast");if(old)old.remove();const el=document.createElement("div");el.className="toast";el.textContent=message;document.body.append(el);setTimeout(()=>el.remove(),2600)}
+function selectView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.getElementById("feedTitle").textContent=titles[view]||view;const empty=document.getElementById("feedEmpty");empty.querySelector("h3").textContent=view==="Home"?"Your feed starts here":view+" is being prepared";empty.querySelector("p").textContent=view==="Home"?"When you connect with friends and follow pages, their updates will appear here. Create your first post to get started.":"This section is part of the Friends Book build. Its account-connected features will be added and tested in the next development stages."}
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>selectView(b.dataset.view)));
+document.getElementById("postBtn").addEventListener("click",()=>{const text=document.getElementById("postText").value.trim();if(!text){toast("Write something before creating a post.");return}toast("Post publishing will be enabled after secure account and database connection.");});
+document.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>toast(b.dataset.action==="photo"?"Photo posts will connect to secure media storage.":b.dataset.action==="video"?"Video sharing is planned for the media module.":"Feeling and activity options are coming in the post composer.")));
+document.getElementById("search").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())toast("Search will be connected to people, posts and groups.");});
+</script>
+</body></html>
