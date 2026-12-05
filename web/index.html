@@ -44,7 +44,7 @@
     <div class="auth-actions wide"><button class="primary" id="authSubmit" type="submit">Sign in</button><button class="linkbtn" id="authToggle" type="button">Create account</button><button class="linkbtn" id="resetPassword" type="button">Forgot password?</button></div>
    </form><div id="authError" class="error-text" role="status"></div>
   </section>
-  <section class="card composer" id="composerCard" hidden><div class="compose-row"><div class="avatar">Y</div><textarea id="postText" class="compose-input" rows="2" placeholder="What's on your mind?"></textarea></div><div class="compose-tools"><div class="toolset"><button class="tool" data-action="photo">▧ Photo</button><button class="tool" data-action="video">▷ Video</button><button class="tool" data-action="feeling">☺ Feeling</button></div><button class="primary" id="postBtn">Create post</button></div></section>
+  <section class="card composer" id="composerCard" hidden><div class="compose-row"><div class="avatar">Y</div><textarea id="postText" class="compose-input" rows="2" placeholder="What's on your mind?"></textarea></div><div class="compose-tools"><div class="toolset"><button class="tool" id="photoBtn" type="button">▧ Photo</button><button class="tool" id="videoBtn" type="button">▷ Video</button><input id="mediaFile" type="file" accept="image/*,video/*" hidden><button class="tool" data-action="feeling">☺ Feeling</button></div><button class="primary" id="postBtn">Create post</button></div></section>
   <div class="section-head"><h2 id="feedTitle">Your feed</h2><span class="muted">Latest updates</span></div>
   <section id="liveFeed"></section><section class="card empty" id="feedEmpty"><div class="empty-icon">⌂</div><h3>Your feed starts here</h3><p>When you connect with friends and follow pages, their updates will appear here. Create your first post to get started.</p></section>
  </main>
@@ -54,4 +54,5 @@
  </aside>
 </div>
 <nav class="mobile-nav"><button class="active" data-view="Home"><span>⌂</span>Home</button><button data-view="Friends"><span>♧</span>Friends</button><button data-view="Messages"><span>✉</span>Chats</button><button data-view="Notifications"><span>♢</span>Alerts</button><button data-view="Profile"><span>◉</span>Profile</button></nav>
-<script type="module" src="./app.js"></script>\n</body></html>
+<script type="module" src="./app.js"></script>
+</body></html>
