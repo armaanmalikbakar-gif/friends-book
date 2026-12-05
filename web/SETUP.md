@@ -1,21 +1,19 @@
-# Friends Book website setup
+# Friends Book website
 
-The website frontend is in `web/`. It uses the existing Firebase project `friends-book-9c249`, separately from any other project.
+The frontend is in `web/` and uses the Firebase project `friends-book-9c249`.
 
-## One-time Firebase Web App setup
+## Firebase services to verify in Console
 
-1. Open Firebase Console and select **friends-book-9c249**.
-2. Open Project settings → General → Your apps → Add app → Web.
-3. Register the web app as **Friends Book Website**. Do not create a new Firebase project.
-4. Copy the Web App ID (the value beginning with `1:` and containing `:web:`).
-5. Open `web/firebase-config.js` in this repository and replace only `PASTE_FIREBASE_WEB_APP_ID_HERE` with that Web App ID. The other client configuration values are already filled in.
-6. In Authentication → Settings → Authorized domains, ensure the eventual website domain is listed.
-7. In Authentication → Sign-in method, enable Email/Password.
-8. Ensure Cloud Firestore and Storage are enabled. Review and deploy the repository's Firestore and Storage rules only after reviewing them for the production use case.
+1. Authentication → Sign-in method → enable Email/Password.
+2. Firestore Database → create the database and publish the repository's `firestore.rules`.
+3. Storage → enable the default bucket (if available on your Firebase plan) and publish `storage.rules`.
+4. Authentication → Settings → Authorized domains → add the Hosting domain after the first deployment.
+
+The web app configuration is already present in `web/firebase-config.js`. It contains public client identifiers only; never add service-account keys or private credentials to this repository.
 
 ## Deploy to Firebase Hosting
 
-From a machine with Node.js and Firebase CLI installed, run:
+From a computer with Node.js and Firebase CLI:
 
 ```bash
 npm install -g firebase-tools
@@ -24,16 +22,27 @@ firebase use friends-book-9c249
 firebase deploy --only hosting
 ```
 
-The first successful Hosting deployment prints the public website URL.
+To publish the database and Storage rules after reviewing them:
 
-## Current website functionality
+```bash
+firebase deploy --only firestore:rules,storage
+```
 
-- Responsive white / gray / navy-blue layout.
-- Firebase email/password registration, sign-in, and password reset (after Web App ID setup).
-- User profile document creation in Firestore.
-- Live Firestore feed and text-only post publishing.
-- Like/unlike with Firestore transactions.
+The CLI prints the public Hosting URL after a successful deployment. No deployment is implied by committing code to GitHub.
 
-## Still to build and verify
+## Implemented in the current codebase
 
-Photo/video uploads, comments and replies, friend requests and lists, messaging UI, stories, groups, pages, notifications, profile editing, privacy controls, moderation, admin tools, and full mobile/desktop testing. The website is not production-ready until these modules and security rules are tested.
+- Responsive white, gray and navy-blue layout.
+- Email/password registration, sign-in and password reset.
+- Firestore profiles and profile editing.
+- Text and image/video posts.
+- Live feed, likes and comments.
+- People search and friend requests/list.
+- One-to-one messaging between accepted friends.
+- Notifications and 24-hour image stories.
+- Save/remove saved posts and native share/copy fallback.
+- Firestore and Storage rules for the implemented collections.
+
+## Not yet production-ready
+
+Groups, Pages, Events, cover photos, account/privacy settings, block/report user interfaces, admin moderation, robust post discovery, required Firestore indexes, accessibility review, abuse prevention, and end-to-end mobile/desktop testing still need implementation and verification. This repository has not been deployed or runtime-tested in production.
