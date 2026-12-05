@@ -65,7 +65,7 @@ async function reportPost(post) {
 async function blockUser(uid,button,card) {
   if(!uid || uid===currentUser.uid || !confirm("Block this member? Their posts and stories will be hidden from your feed.")) return;
   if(button) button.disabled=true;
-  try { await setDoc(doc(db,"blocks",currentUser.uid+"_"+uid),{blockerUid:currentUser.uid,blockedUid:uid,createdAt:serverTimestamp()}); blockedUserIds.add(uid); if(card)card.remove(); toast("Member blocked."); }
+  try { await setDoc(doc(db,"blocks",currentUser.uid+"_"+uid),{blockerUid:currentUser.uid,blockedUid:uid,createdAt:serverTimestamp()}); blockedUserIds.add(uid); if(card)card.remove(); if(stopFeed)stopFeed(); startFeed(); startStories(); toast("Member blocked."); }
   catch(error) { console.error(error); if(button)button.disabled=false; toast("Could not block this member."); }
 }
 async function loadBlockedUsers() {
@@ -79,7 +79,7 @@ async function loadBlockedUsers() {
       row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #edf0f4";
       row.append(safeText("strong",profile.displayName||"Friends Book member"));
       const unblock=safeText("button","Unblock");unblock.type="button";
-      unblock.addEventListener("click",async()=>{unblock.disabled=true;try{await deleteDoc(doc(db,"blocks",item.id));blockedUserIds.delete(uid);row.remove();if(!list.childElementCount)list.textContent="You have not blocked anyone.";toast("Member unblocked.");}catch(error){console.error(error);unblock.disabled=false;toast("Could not unblock this member.");}});
+      unblock.addEventListener("click",async()=>{unblock.disabled=true;try{await deleteDoc(doc(db,"blocks",item.id));blockedUserIds.delete(uid);row.remove();if(!list.childElementCount)list.textContent="You have not blocked anyone.";if(stopFeed)stopFeed();startFeed();startStories();toast("Member unblocked.");}catch(error){console.error(error);unblock.disabled=false;toast("Could not unblock this member.");}});
       row.append(unblock);list.append(row);
     }
   } catch(error) { console.error(error); list.textContent="Blocked members could not load. Check Firestore rules."; }
@@ -138,6 +138,7 @@ async function loadComments(postId,container){
  try{const snap=await getDocs(query(collection(db,"posts",postId,"comments"),orderBy("createdAt","asc"),limit(50)));container.replaceChildren();for(const item of snap.docs){const data=item.data(),profile=await getProfile(data.authorId);const row=document.createElement("div");row.style.cssText="background:#f5f7f9;border-radius:9px;padding:8px 10px";row.append(safeText("strong",profile.displayName||"Member"),safeText("span",": "+data.text));container.append(row);}if(snap.empty)container.append(safeText("span","No comments yet.","muted"));}catch(error){console.error(error);container.textContent="Comments could not load.";}
 }
 async function startFeed() {
+  if(stopFeed){stopFeed();stopFeed=null;}
   try { await loadBlockedUserIds(); } catch(error) { console.error("Could not load block list",error); }
   const q=query(collection(db,"posts"),orderBy("createdAt","desc"),limit(50));
   stopFeed=onSnapshot(q,async snap=>{
@@ -156,7 +157,8 @@ async function startFeed() {
   },error=>{console.error(error);toast("Feed could not load. Check Firestore rules and indexes.");});
 }
 
-function startStories(){
+async function startStories(){
+  try { await loadBlockedUserIds(); } catch(error) { console.error("Could not load block list",error); }
   const panel=$("storiesPanel"),list=$("storiesList");
   panel.hidden=false;
   if(stopStories)stopStories();
@@ -209,6 +211,8 @@ async function loadFriendRequests(){
 }
 async function openChat(friendUid,friendName){
  try{
+  const [blockedByMe,blockedMe]=await Promise.all([getDoc(doc(db,"blocks",currentUser.uid+"_"+friendUid)),getDoc(doc(db,"blocks",friendUid+"_"+currentUser.uid))]);
+  if(blockedByMe.exists()||blockedMe.exists()){toast("Messaging is unavailable because one of you has blocked the other.");return;}
   const accepted=await Promise.all([
    getDocs(query(collection(db,"friendRequests"),where("fromUid","==",currentUser.uid),where("toUid","==",friendUid),where("status","==","accepted"),limit(1))),
    getDocs(query(collection(db,"friendRequests"),where("fromUid","==",friendUid),where("toUid","==",currentUser.uid),where("status","==","accepted"),limit(1)))
