@@ -173,13 +173,52 @@ service cloud.firestore {
     }
 
     match /savedPosts/{savedId} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if signedIn() && savedId.matches('^' + request.auth.uid + '_.*
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 500;
+      allow read, update, delete: if false;
+    }
+    match /blocks/{blockId} {
+      allow read: if signedIn() && resource.data.blockerUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.blockerUid == request.auth.uid
+        && request.resource.data.blockedUid is string
+        && request.resource.data.blockedUid != request.auth.uid;
+      allow delete: if signedIn() && resource.data.blockerUid == request.auth.uid;
+      allow update: if false;
+    }
+  }
+});
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.postId is string
+        && savedId == request.auth.uid + '_' + request.resource.data.postId
         && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId));
       allow update: if false;
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && savedId.matches('^' + request.auth.uid + '_.*
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 500;
+      allow read, update, delete: if false;
+    }
+    match /blocks/{blockId} {
+      allow read: if signedIn() && resource.data.blockerUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.blockerUid == request.auth.uid
+        && request.resource.data.blockedUid is string
+        && request.resource.data.blockedUid != request.auth.uid;
+      allow delete: if signedIn() && resource.data.blockerUid == request.auth.uid;
+      allow update: if false;
+    }
+  }
+});
     }
 
     match /reports/{reportId} {
