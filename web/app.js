@@ -56,7 +56,7 @@ function renderPost(post, profile, liked) {
   identity.append(safeText("strong",profile.displayName||"Friends Book member"),safeText("span",formatDate(post.createdAt),"muted"));
   meta.append(avatar,identity); card.append(meta);
   if(post.text) card.append(safeText("p",post.text,"post-body"));
-  if(post.mediaUrl){const media=document.createElement("img");media.src=post.mediaUrl;media.alt="Post attachment";media.loading="lazy";media.style.cssText="max-width:100%;max-height:520px;object-fit:contain;border-radius:12px";card.append(media);}
+  if(post.mediaUrl){const media=post.mediaType==="video"?document.createElement("video"):document.createElement("img");media.src=post.mediaUrl;media.alt="Post attachment";media.loading="lazy";media.style.cssText="max-width:100%;max-height:520px;object-fit:contain;border-radius:12px";if(post.mediaType==="video"){media.controls=true;media.preload="metadata";}card.append(media);}
   const actions=document.createElement("div"); actions.className="post-actions";
   const like=safeText("button",`${liked?"♥":"♡"} Like · ${post.likeCount||0}`);
   like.addEventListener("click",()=>toggleLike(post.id,liked,like));
