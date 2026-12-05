@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp, runTransaction, getDocs, where } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -164,6 +164,34 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
     }catch(error){console.error(error);toast("Post failed. Check Firestore and Storage rules.");}
     finally{$("postBtn").disabled=false;}
   });
-  $("search").addEventListener("keydown",event=>{if(event.key==="Enter"&&event.target.value.trim())toast("Search is the next feature module.");});
-  document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>toast("Photo and video uploads are next after account and feed testing.")));
+  $("search").addEventListener("keydown",async event=>{
+    if(event.key!=="Enter")return;
+    const term=event.target.value.trim();
+    if(!term)return;
+    if(!auth.currentUser){toast("Sign in to find people.");return;}
+    const panel=$("peopleResults"),list=$("peopleList");
+    panel.hidden=false;list.textContent="Searching…";
+    try{
+      const found=await getDocs(query(collection(db,"users"),where("displayName","==",term),limit(10)));
+      list.replaceChildren();
+      const people=found.docs.filter(item=>item.id!==auth.currentUser.uid);
+      if(!people.length){list.textContent="No matching people found. Try the person's exact display name.";return;}
+      for(const person of people){
+        const data=person.data(),row=document.createElement("div");
+        row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #edf0f4";
+        const label=document.createElement("strong");label.textContent=data.displayName||"Friends Book member";
+        const add=document.createElement("button");add.className="primary";add.type="button";add.textContent="Add friend";
+        add.addEventListener("click",async()=>{
+          add.disabled=true;
+          try{
+            const existing=await getDocs(query(collection(db,"friendRequests"),where("fromUid","==",auth.currentUser.uid),where("toUid","==",person.id),where("status","==","pending"),limit(1)));
+            if(!existing.empty){add.textContent="Request sent";return;}
+            await addDoc(collection(db,"friendRequests"),{fromUid:auth.currentUser.uid,toUid:person.id,status:"pending",createdAt:serverTimestamp()});
+            add.textContent="Request sent";toast("Friend request sent.");
+          }catch(error){console.error(error);add.disabled=false;toast("Could not send request. Check Firestore rules.");}
+        });
+        row.append(label,add);list.append(row);
+      }
+    }catch(error){console.error(error);list.textContent="People search could not load. Check Firestore rules.";}
+  });
 }
