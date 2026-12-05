@@ -218,6 +218,7 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
     if(auth.currentUser){await signOut(auth);toast("You have signed out.");}
     else authPanel.scrollIntoView({behavior:"smooth"});
   });
+  $("profilePhoto").addEventListener("change",async()=>{const file=$("profilePhoto").files?.[0];if(!file)return;if(!file.type.startsWith("image/")||file.size>5*1024*1024){toast("Choose an image under 5 MB.");$("profilePhoto").value="";return;}try{const path="profiles/"+auth.currentUser.uid+"/avatar_"+Date.now();const uploaded=await uploadBytes(storageRef(storage,path),file,{contentType:file.type});const photoUrl=await getDownloadURL(uploaded.ref);await updateDoc(doc(db,"users",auth.currentUser.uid),{photoUrl,updatedAt:serverTimestamp()});await updateProfile(auth.currentUser,{photoURL:photoUrl});profileCache.delete(auth.currentUser.uid);toast("Profile photo updated.");}catch(error){console.error(error);toast("Photo upload failed. Check Firebase Storage setup and rules.");}});
   $("saveProfile").addEventListener("click",async()=>{
     const displayName=$("profileName").value.trim(),bio=$("profileBio").value.trim();
     if(displayName.length<2){toast("Name must contain at least 2 characters.");return;}
