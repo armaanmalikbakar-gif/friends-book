@@ -279,8 +279,8 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
           try{
             const existing=await getDocs(query(collection(db,"friendRequests"),where("fromUid","==",auth.currentUser.uid),where("toUid","==",person.id),where("status","==","pending"),limit(1)));
             if(!existing.empty){add.textContent="Request sent";return;}
-            await addDoc(collection(db,"friendRequests"),{fromUid:auth.currentUser.uid,toUid:person.id,status:"pending",createdAt:serverTimestamp()});
-            await addDoc(collection(db,"notifications"),{actorUid:auth.currentUser.uid,recipientUid:person.id,title:"New friend request",body:(auth.currentUser.displayName||"Someone")+" sent you a friend request.",type:"friend_request",read:false,createdAt:serverTimestamp()});
+            const requestRef=await addDoc(collection(db,"friendRequests"),{fromUid:auth.currentUser.uid,toUid:person.id,status:"pending",createdAt:serverTimestamp()});
+            await addDoc(collection(db,"notifications"),{actorUid:auth.currentUser.uid,recipientUid:person.id,requestId:requestRef.id,title:"New friend request",body:(auth.currentUser.displayName||"Someone")+" sent you a friend request.",type:"friend_request",read:false,createdAt:serverTimestamp()});
             add.textContent="Request sent";toast("Friend request sent.");
           }catch(error){console.error(error);add.disabled=false;toast("Could not send request. Check Firestore rules.");}
         });
