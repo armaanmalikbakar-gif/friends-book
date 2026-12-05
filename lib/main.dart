@@ -510,7 +510,7 @@ class _MainShellState extends State<MainShell> {
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () async {
-                  final image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 82);
+                  final image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 82, maxWidth: 1920, maxHeight: 1920);
                   if (image != null) setSheetState(() => selectedImage = image);
                 },
                 icon: const Icon(Icons.photo_outlined),
@@ -547,11 +547,12 @@ class _MainShellState extends State<MainShell> {
         );
       }
       await _addPost(text, mediaUrl: mediaUrl);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Post could not be shared. Check Storage setup and try again.')),
-        );
+        final detail = error is FirebaseException
+            ? 'Photo upload failed (${error.code}): ${error.message ?? 'Check Firebase Storage.'}'
+            : 'Photo upload failed (${error.runtimeType}). Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(detail)));
       }
     }
   }
@@ -1296,7 +1297,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _changePhoto() async {
     final user = currentUserOrNull;
     if (user == null) return;
-    final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1200, maxHeight: 1200);
     if (image == null) return;
     setState(() => _saving = true);
     try {
@@ -1308,11 +1309,12 @@ class _ProfilePageState extends State<ProfilePage> {
         'photoUrl': url,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile photo could not be uploaded. Check Storage setup.')),
-        );
+        final detail = error is FirebaseException
+            ? 'Profile photo upload failed (${error.code}): ${error.message ?? 'Check Firebase Storage.'}'
+            : 'Profile photo upload failed (${error.runtimeType}). Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(detail)));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
