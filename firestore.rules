@@ -3,9 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
-    function friendshipId(a, b) {
-      return a < b ? a + "_" + b : b + "_" + a;
-    }
+    function friendshipId(a, b) { return a < b ? a + "_" + b : b + "_" + a; }
     function areFriends(a, b) {
       return exists(/databases/$(database)/documents/friendships/$(friendshipId(a, b)));
     }
@@ -19,9 +17,7 @@ service cloud.firestore {
         && request.resource.data.uid == resource.data.uid
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email', 'uid', 'createdAt']);
       allow delete: if isOwner(userId);
-      match /devices/{deviceId} {
-        allow read, write: if isOwner(userId);
-      }
+      match /devices/{deviceId} { allow read, write: if isOwner(userId); }
     }
 
     match /posts/{postId} {
@@ -36,21 +32,18 @@ service cloud.firestore {
         && (
           (resource.data.authorId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'mediaUrl', 'updatedAt']))
-          ||
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
             && request.resource.data.likeCount is int
             && request.resource.data.likeCount == resource.data.likeCount + 1
             && !exists(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid))
             && existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid)))
-          ||
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
             && request.resource.data.likeCount is int
             && request.resource.data.likeCount == resource.data.likeCount - 1
             && exists(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid))
             && !existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid)))
         );
       allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
-
       match /comments/{commentId} {
         allow read: if signedIn();
         allow create: if signedIn()
@@ -145,8 +138,7 @@ service cloud.firestore {
           (request.resource.data.type == 'friend_request'
             && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestId)).data.fromUid == request.auth.uid
             && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestId)).data.toUid == request.resource.data.recipientUid)
-          ||
-          (request.resource.data.type == 'friend_accepted'
+          || (request.resource.data.type == 'friend_accepted'
             && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestId)).data.toUid == request.auth.uid
             && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestId)).data.fromUid == request.resource.data.recipientUid
             && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestId)).data.status == 'accepted')
@@ -173,52 +165,76 @@ service cloud.firestore {
     }
 
     match /savedPosts/{savedId} {
-      allow read: if signedIn() && savedId.matches('^' + request.auth.uid + '_.*
-
-    match /reports/{reportId} {
-      allow create: if signedIn()
-        && request.resource.data.reporterUid == request.auth.uid
-        && request.resource.data.reason is string
-        && request.resource.data.reason.size() <= 500;
-      allow read, update, delete: if false;
-    }
-    match /blocks/{blockId} {
-      allow read: if signedIn() && resource.data.blockerUid == request.auth.uid;
-      allow create: if signedIn()
-        && request.resource.data.blockerUid == request.auth.uid
-        && request.resource.data.blockedUid is string
-        && request.resource.data.blockedUid != request.auth.uid;
-      allow delete: if signedIn() && resource.data.blockerUid == request.auth.uid;
-      allow update: if false;
-    }
-  }
-});
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.postId is string
         && savedId == request.auth.uid + '_' + request.resource.data.postId
         && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId));
       allow update: if false;
-      allow delete: if signedIn() && savedId.matches('^' + request.auth.uid + '_.*
-
-    match /reports/{reportId} {
-      allow create: if signedIn()
-        && request.resource.data.reporterUid == request.auth.uid
-        && request.resource.data.reason is string
-        && request.resource.data.reason.size() <= 500;
-      allow read, update, delete: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
-    match /blocks/{blockId} {
-      allow read: if signedIn() && resource.data.blockerUid == request.auth.uid;
+
+    match /groups/{groupId} {
+      allow read: if signedIn();
       allow create: if signedIn()
-        && request.resource.data.blockerUid == request.auth.uid
-        && request.resource.data.blockedUid is string
-        && request.resource.data.blockedUid != request.auth.uid;
-      allow delete: if signedIn() && resource.data.blockerUid == request.auth.uid;
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80;
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    match /groupMembers/{membershipId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.groupId is string
+        && membershipId == request.resource.data.groupId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/groups/$(request.resource.data.groupId));
+      allow delete: if signedIn()
+        && (resource.data.uid == request.auth.uid
+          || get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.ownerUid == request.auth.uid);
       allow update: if false;
     }
-  }
-});
+
+    match /pages/{pageId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80;
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    match /pageFollows/{followId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.pageId is string
+        && followId == request.resource.data.pageId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/pages/$(request.resource.data.pageId));
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /events/{eventId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.eventDate is timestamp;
+      allow update, delete: if signedIn() && resource.data.creatorUid == request.auth.uid;
+    }
+    match /eventAttendees/{attendeeId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.eventId is string
+        && attendeeId == request.resource.data.eventId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/events/$(request.resource.data.eventId));
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if false;
     }
 
     match /reports/{reportId} {
