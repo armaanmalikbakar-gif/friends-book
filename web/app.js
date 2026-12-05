@@ -1,6 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +15,7 @@ let stopFeed = null;
 let currentUser = null;
 let auth = null;
 let db = null;
+let storage = null;
 const profileCache = new Map();
 
 function toast(message) {
@@ -96,6 +98,7 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
   const app=initializeApp(firebaseConfig);
   auth=getAuth(app);
   db=getFirestore(app);
+  storage=getStorage(app);
   onAuthStateChanged(auth,user=>{showAuthError("");setSignedIn(user);});
   authForm.addEventListener("submit",async event=>{
     event.preventDefault();showAuthError("");
@@ -135,11 +138,30 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
     if(auth.currentUser){await signOut(auth);toast("You have signed out.");}
     else authPanel.scrollIntoView({behavior:"smooth"});
   });
+  const mediaInput=$("mediaFile");
+  $("photoBtn").addEventListener("click",()=>{mediaInput.accept="image/*";mediaInput.click();});
+  $("videoBtn").addEventListener("click",()=>{mediaInput.accept="video/*";mediaInput.click();});
   $("postBtn").addEventListener("click",async()=>{
-    const text=$("postText").value.trim();if(!text){toast("Write something before creating a post.");return;}
+    const text=$("postText").value.trim(),file=mediaInput.files && mediaInput.files[0];
+    if(!text&&!file){toast("Write something or choose a photo/video.");return;}
+    if(file){
+      const imageFile=file.type.startsWith("image/"),videoFile=file.type.startsWith("video/");
+      if(!imageFile&&!videoFile){toast("Choose a valid image or video.");return;}
+      if(file.size>(imageFile?5242880:52428800)){toast(imageFile?"Images must be under 5 MB.":"Videos must be under 50 MB.");return;}
+    }
     $("postBtn").disabled=true;
-    try{await addDoc(collection(db,"posts"),{authorId:auth.currentUser.uid,text,mediaUrl:null,likeCount:0,createdAt:serverTimestamp()});$("postText").value="";toast("Your post is published.");}
-    catch(error){console.error(error);toast("Post could not be published. Check Firestore rules.");}
+    try{
+      let mediaUrl=null,mediaType=null;
+      if(file){
+        const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+        const path="posts/"+auth.currentUser.uid+"/"+Date.now()+"_"+safeName;
+        const uploaded=await uploadBytes(storageRef(storage,path),file,{contentType:file.type});
+        mediaUrl=await getDownloadURL(uploaded.ref);
+        mediaType=file.type.startsWith("video/")?"video":"image";
+      }
+      await addDoc(collection(db,"posts"),{authorId:auth.currentUser.uid,text,mediaUrl,mediaType,likeCount:0,createdAt:serverTimestamp()});
+      $("postText").value="";mediaInput.value="";toast("Your post is published.");
+    }catch(error){console.error(error);toast("Post failed. Check Firestore and Storage rules.");}
     finally{$("postBtn").disabled=false;}
   });
   $("search").addEventListener("keydown",event=>{if(event.key==="Enter"&&event.target.value.trim())toast("Search is the next feature module.");});
