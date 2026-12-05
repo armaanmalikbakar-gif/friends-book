@@ -1,0 +1,146 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const $ = (id) => document.getElementById(id);
+const authPanel = $("authPanel");
+const composer = $("composerCard");
+const feedEmpty = $("feedEmpty");
+const feed = $("liveFeed");
+const authForm = $("authForm");
+let registerMode = false;
+let stopFeed = null;
+let currentUser = null;
+const profileCache = new Map();
+
+function toast(message) {
+  const old = document.querySelector(".toast"); if (old) old.remove();
+  const el = document.createElement("div"); el.className = "toast"; el.textContent = message;
+  document.body.append(el); setTimeout(() => el.remove(), 3000);
+}
+function showAuthError(message = "") { $("authError").textContent = message; }
+function setSignedIn(user) {
+  currentUser = user;
+  authPanel.hidden = Boolean(user);
+  composer.hidden = !user;
+  feedEmpty.hidden = Boolean(user);
+  $("accountBtn").title = user ? "Sign out" : "Sign in";
+  $("accountBtn").textContent = user ? "↪" : "◉";
+  if (stopFeed) { stopFeed(); stopFeed = null; }
+  feed.replaceChildren();
+  if (user) startFeed();
+}
+function formatDate(value) {
+  if (!value?.toDate) return "Just now";
+  return value.toDate().toLocaleString([], {dateStyle:"medium",timeStyle:"short"});
+}
+async function getProfile(uid) {
+  if (profileCache.has(uid)) return profileCache.get(uid);
+  const snap = await getDoc(doc(db,"users",uid));
+  const data = snap.exists() ? snap.data() : {};
+  profileCache.set(uid,data); return data;
+}
+function safeText(tag, value, className) {
+  const el=document.createElement(tag); if(className) el.className=className; el.textContent=value ?? ""; return el;
+}
+function renderPost(post, profile, liked) {
+  const card=document.createElement("article"); card.className="card post-card";
+  const meta=document.createElement("div"); meta.className="post-meta";
+  const avatar=safeText("div",(profile.displayName||"F").slice(0,1).toUpperCase(),"avatar");
+  const identity=document.createElement("div");
+  identity.append(safeText("strong",profile.displayName||"Friends Book member"),safeText("span",formatDate(post.createdAt),"muted"));
+  meta.append(avatar,identity); card.append(meta);
+  if(post.text) card.append(safeText("p",post.text,"post-body"));
+  if(post.mediaUrl){const media=document.createElement("img");media.src=post.mediaUrl;media.alt="Post attachment";media.loading="lazy";media.style.cssText="max-width:100%;max-height:520px;object-fit:contain;border-radius:12px";card.append(media);}
+  const actions=document.createElement("div"); actions.className="post-actions";
+  const like=safeText("button",`${liked?"♥":"♡"} Like · ${post.likeCount||0}`);
+  like.addEventListener("click",()=>toggleLike(post.id,liked,like));
+  actions.append(like,safeText("button","Comment"),safeText("button","Share"));
+  card.append(actions); return card;
+}
+async function startFeed() {
+  const q=query(collection(db,"posts"),orderBy("createdAt","desc"),limit(30));
+  stopFeed=onSnapshot(q,async snap=>{
+    feed.replaceChildren();
+    if(snap.empty){feedEmpty.hidden=false;return;}
+    feedEmpty.hidden=true;
+    for(const item of snap.docs){
+      const post={id:item.id,...item.data()};
+      try{
+        const profile=await getProfile(post.authorId);
+        const liked=Boolean((await getDoc(doc(db,"posts",post.id,"likes",currentUser.uid))).exists());
+        feed.append(renderPost(post,profile,liked));
+      }catch(error){console.error("Could not render post",error);}
+    }
+  },error=>{console.error(error);toast("Feed could not load. Check Firestore rules and indexes.");});
+}
+async function toggleLike(postId,liked,button){
+  if(!currentUser)return;
+  try{
+    const postRef=doc(db,"posts",postId), likeRef=doc(db,"posts",postId,"likes",currentUser.uid);
+    await runTransaction(db,async tx=>{
+      const [postSnap,likeSnap]=await Promise.all([tx.get(postRef),tx.get(likeRef)]);
+      if(!postSnap.exists())return;
+      if(likeSnap.exists()){tx.delete(likeRef);tx.update(postRef,{likeCount:Math.max(0,(postSnap.data().likeCount||0)-1)});}
+      else{tx.set(likeRef,{userId:currentUser.uid,createdAt:serverTimestamp()});tx.update(postRef,{likeCount:(postSnap.data().likeCount||0)+1});}
+    });
+  }catch(error){console.error(error);toast("Like could not be saved. Please try again.");}
+}
+if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
+  showAuthError("Website Firebase setup is waiting for the Web App ID from Firebase Console.");
+  $("authSubmit").disabled=true;
+} else {
+  const app=initializeApp(firebaseConfig);
+  const auth=getAuth(app);
+  const db=getFirestore(app);
+  onAuthStateChanged(auth,user=>{showAuthError("");setSignedIn(user);});
+  authForm.addEventListener("submit",async event=>{
+    event.preventDefault();showAuthError("");
+    const email=$("authEmail").value.trim(),password=$("authPassword").value;
+    $("authSubmit").disabled=true;
+    try{
+      if(registerMode){
+        const name=$("authName").value.trim();
+        if(name.length<2)throw new Error("Please enter your name.");
+        const credential=await createUserWithEmailAndPassword(auth,email,password);
+        await updateProfile(credential.user,{displayName:name});
+        await addDoc(collection(db,"users"),{}).catch(()=>{});
+        await (await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js")).setDoc(doc(db,"users",credential.user.uid),{
+          uid:credential.user.uid,displayName:name,email,username:email.split("@")[0].toLowerCase(),photoUrl:null,bio:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+        });
+        toast("Your Friends Book account is ready.");
+      }else{
+        await signInWithEmailAndPassword(auth,email,password);
+      }
+    }catch(error){
+      const messages={"auth/email-already-in-use":"This email is already registered.","auth/invalid-email":"Enter a valid email address.","auth/weak-password":"Choose a stronger password.","auth/invalid-credential":"Email or password is incorrect.","auth/operation-not-allowed":"Enable Email/Password sign-in in Firebase Authentication.","permission-denied":"Firestore rules blocked profile creation. Publish the repository rules."};
+      showAuthError(messages[error.code]||error.message||"Could not complete sign-in.");
+    }finally{$("authSubmit").disabled=false;}
+  });
+  $("authToggle").addEventListener("click",()=>{
+    registerMode=!registerMode;$("authName").hidden=!registerMode;$("authName").required=registerMode;
+    $("authPassword").autocomplete=registerMode?"new-password":"current-password";
+    $("authSubmit").textContent=registerMode?"Create account":"Sign in";
+    $("authToggle").textContent=registerMode?"Already have an account? Sign in":"Create account";
+    $("resetPassword").hidden=registerMode;showAuthError("");
+  });
+  $("resetPassword").addEventListener("click",async()=>{
+    const email=$("authEmail").value.trim();if(!email){showAuthError("Enter your email address first.");return;}
+    try{await sendPasswordResetEmail(auth,email);showAuthError("Password reset email sent. Check your inbox.");}
+    catch(error){showAuthError(error.message);}
+  });
+  $("accountBtn").addEventListener("click",async()=>{
+    if(auth.currentUser){await signOut(auth);toast("You have signed out.");}
+    else authPanel.scrollIntoView({behavior:"smooth"});
+  });
+  $("postBtn").addEventListener("click",async()=>{
+    const text=$("postText").value.trim();if(!text){toast("Write something before creating a post.");return;}
+    $("postBtn").disabled=true;
+    try{await addDoc(collection(db,"posts"),{authorId:auth.currentUser.uid,text,mediaUrl:null,likeCount:0,createdAt:serverTimestamp()});$("postText").value="";toast("Your post is published.");}
+    catch(error){console.error(error);toast("Post could not be published. Check Firestore rules.");}
+    finally{$("postBtn").disabled=false;}
+  });
+  $("search").addEventListener("keydown",event=>{if(event.key==="Enter"&&event.target.value.trim())toast("Search is the next feature module.");});
+  document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",()=>toast("Photo and video uploads are next after account and feed testing.")));
+}
