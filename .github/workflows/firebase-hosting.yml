@@ -1,4 +1,4 @@
-name: Deploy Friends Book website
+name: Deploy Friends Book website and Firebase rules
 
 on:
   push:
@@ -8,6 +8,8 @@ on:
       - "web/**"
       - "firebase.json"
       - ".firebaserc"
+      - "firestore.rules"
+      - "storage.rules"
       - ".github/workflows/firebase-hosting.yml"
   workflow_dispatch:
 
@@ -24,10 +26,13 @@ jobs:
       - name: Validate website JavaScript syntax
         run: node --input-type=module --check < web/app.js
 
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
         with:
-          repoToken: "${{ secrets.GITHUB_TOKEN }}"
-          firebaseServiceAccount: "${{ secrets.FIREBASE_SERVICE_ACCOUNT_FRIENDS_BOOK_9C249 }}"
-          channelId: live
-          projectId: friends-book-9c249
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FRIENDS_BOOK_9C249 }}
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Deploy Hosting and reviewed Firebase rules
+        run: firebase deploy --only hosting,firestore:rules,storage --project friends-book-9c249 --non-interactive
