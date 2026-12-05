@@ -11,7 +11,9 @@ const feed = $("liveFeed");
 const authForm = $("authForm");
 let registerMode = false;
 let stopFeed = null;
-let currentUser = null;\nlet auth = null;\nlet db = null;
+let currentUser = null;
+let auth = null;
+let db = null;
 const profileCache = new Map();
 
 function toast(message) {
@@ -92,8 +94,8 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
   $("authSubmit").disabled=true;
 } else {
   const app=initializeApp(firebaseConfig);
-  const auth=getAuth(app);
-  const db=getFirestore(app);
+  auth=getAuth(app);
+  db=getFirestore(app);
   onAuthStateChanged(auth,user=>{showAuthError("");setSignedIn(user);});
   authForm.addEventListener("submit",async event=>{
     event.preventDefault();showAuthError("");
@@ -105,8 +107,7 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
         if(name.length<2)throw new Error("Please enter your name.");
         const credential=await createUserWithEmailAndPassword(auth,email,password);
         await updateProfile(credential.user,{displayName:name});
-        await addDoc(collection(db,"users"),{}).catch(()=>{});
-        await (await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js")).setDoc(doc(db,"users",credential.user.uid),{
+        await setDoc(doc(db,"users",credential.user.uid),{
           uid:credential.user.uid,displayName:name,email,username:email.split("@")[0].toLowerCase(),photoUrl:null,bio:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
         });
         toast("Your Friends Book account is ready.");
