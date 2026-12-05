@@ -1,51 +1,61 @@
 # Friends Book website
 
-The frontend is in `web/` and uses the Firebase project `friends-book-9c249`.
+The responsive website lives in `web/` and uses Firebase project `friends-book-9c249`. The web client configuration is committed in `web/firebase-config.js`; it contains public Firebase client identifiers only. Never commit service-account JSON, private keys, or admin credentials.
 
-## Firebase services to verify in Console
+## Website features now present
 
-1. Authentication → Sign-in method → enable Email/Password.
-2. Firestore Database → create the database and publish the repository's `firestore.rules`.
-3. Storage → enable the default bucket (if available on your Firebase plan) and publish `storage.rules`.
-4. Authentication → Settings → Authorized domains → add the Hosting domain after the first deployment.
+- Responsive white, gray and navy-blue interface.
+- Email/password registration, sign-in and password reset.
+- Profile editing with profile-photo upload and visible post avatars.
+- Text, photo and video posts; live feed; likes; comments; sharing and saved posts.
+- Stories that expire after 24 hours.
+- People search, friend requests, friends list and accepted-friend messaging.
+- In-app notifications.
+- Groups, pages and events.
+- Video discovery screen.
+- Post reporting and member blocking/unblocking controls.
+- Firestore rules that restrict reports, block records, and prevent friend requests and chat access when either member has blocked the other.
 
-The web app configuration is already present in `web/firebase-config.js`. It contains public client identifiers only; never add service-account keys or private credentials to this repository.
+## Required Firebase Console checks
 
-## Deploy to Firebase Hosting
+Before launch, the project owner must verify these in Firebase Console:
 
-From a computer with Node.js and Firebase CLI:
+1. **Authentication → Sign-in method:** enable Email/Password.
+2. **Firestore Database:** create the database in the intended region if it does not exist.
+3. **Storage:** enable the default bucket if photo/video uploads are required. Check current plan and billing limits first.
+4. **Authentication → Settings → Authorized domains:** add the final Firebase Hosting domain and any custom domain.
+5. **Hosting:** ensure Firebase Hosting is enabled and the default Hosting site exists.
+6. Review billing alerts, quotas, abuse protections and project ownership.
+
+## Publish database and Storage rules
+
+The latest rules are in the repository root as `firestore.rules` and `storage.rules`. Review them and test them with the Firebase Emulator Suite before publishing. From a trusted computer with Node.js and Firebase CLI:
 
 ```bash
 npm install -g firebase-tools
 firebase login
 firebase use friends-book-9c249
-firebase deploy --only hosting
+firebase deploy --only firestore:rules,storage --project friends-book-9c249
 ```
 
-To publish the database and Storage rules after reviewing them:
+Do not replace production rules until the test project or emulator checks pass.
 
-```bash
-firebase deploy --only firestore:rules,storage
-```
+## Website deployment
 
-The CLI prints the public Hosting URL after a successful deployment. No deployment is implied by committing code to GitHub.
+The repository includes `.firebaserc` and a GitHub Actions workflow at `.github/workflows/firebase-hosting.yml`. It is configured to deploy the `web/` folder to the live Firebase Hosting channel after website changes are pushed to `main`.
 
-## Implemented in the current codebase
+**One owner-only step is still required:** add a GitHub Actions repository secret named `FIREBASE_SERVICE_ACCOUNT_FRIENDS_BOOK_9C249` containing a Firebase deployment service-account JSON key for project `friends-book-9c249`. Create the key in Google Cloud/Firebase project IAM, grant only the roles required for Firebase Hosting deployment, and paste it directly into GitHub → repository Settings → Secrets and variables → Actions → New repository secret. Never send the key in chat or commit it to the repository. If you do not want to store a service-account key in GitHub, deploy from a trusted computer using Firebase CLI instead.
 
-- Responsive white, gray and navy-blue layout.
-- Email/password registration, sign-in and password reset.
-- Firestore profiles and profile editing.
-- Text and image/video posts.
-- Live feed, likes and comments.
-- People search and friend requests/list.
-- One-to-one messaging between accepted friends.
-- Notifications and 24-hour image stories.
-- Save/remove saved posts and native share/copy fallback.
-- Groups: create and join communities.
-- Pages: create and follow pages.
-- Events: create events and RSVP interest.
-- Firestore rules for profiles, posts, social connections, chats, stories, saved posts, groups, pages, events, reports and blocks; Storage rules for profile, story and post media.
+After the secret is added, push a change under `web/` or run the workflow manually from GitHub Actions. The workflow run must finish successfully before a public URL can be considered live. Confirm the actual Hosting URL in Firebase Console → Hosting.
 
-## Not yet production-ready
+## Still required before calling the website production-ready
 
-Cover photos, account/privacy settings, block/report user interfaces, admin moderation, robust post discovery, production indexes if prompted by Firestore, accessibility review, abuse prevention, and end-to-end mobile/desktop testing still need implementation and verification. This repository has not been deployed or runtime-tested in production.
+- Run the website against the real Firebase project and test registration, sign-in, reset, profile/photo upload, posts, likes, comments, stories, friend requests, chats, reports, blocks, groups, pages, events and video feed with two separate test accounts.
+- Run Firestore and Storage security-rule tests in the Firebase Emulator Suite, including unauthorized access and blocked-user cases.
+- Confirm required Firestore indexes from actual runtime queries and deploy them if needed.
+- Add an administrator-only moderation process for reports. Reports are currently write-only to ordinary users; there is no admin moderation dashboard or automated review service.
+- Add account privacy controls, account deletion and data export. These are not implemented yet.
+- Add server-side push notifications, abuse/rate limiting, spam protection and an operational support/contact process.
+- Complete accessibility, responsive browser, performance and privacy-policy/legal review.
+
+The code changes in GitHub do not themselves deploy Hosting or publish Firebase rules. Do not announce the website as launched until the live deployment and end-to-end tests have passed.
