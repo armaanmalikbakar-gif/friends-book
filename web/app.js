@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp, runTransaction, getDocs, where } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp, runTransaction, getDocs, where, updateDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -33,7 +33,7 @@ function setSignedIn(user) {
   $("accountBtn").textContent = user ? "↪" : "◉";
   if (stopFeed) { stopFeed(); stopFeed = null; }
   feed.replaceChildren();
-  if (user) startFeed();
+  if (user) { startFeed(); loadFriendRequests(); } else { $("friendRequestsPanel").hidden=true; }
 }
 function formatDate(value) {
   if (!value?.toDate) return "Just now";
@@ -78,6 +78,35 @@ async function startFeed() {
       }catch(error){console.error("Could not render post",error);}
     }
   },error=>{console.error(error);toast("Feed could not load. Check Firestore rules and indexes.");});
+}
+async function loadFriendRequests(){
+  const panel=$("friendRequestsPanel"),list=$("friendRequestsList");
+  panel.hidden=false;list.textContent="Loading requests…";
+  try{
+    const requests=await getDocs(query(collection(db,"friendRequests"),where("toUid","==",currentUser.uid),where("status","==","pending"),limit(30)));
+    list.replaceChildren();
+    if(requests.empty){list.textContent="No pending friend requests.";return;}
+    for(const item of requests.docs){
+      const data=item.data(),profile=await getProfile(data.fromUid);
+      const row=document.createElement("div");
+      row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #edf0f4;flex-wrap:wrap";
+      const name=safeText("strong",profile.displayName||"Friends Book member");
+      const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px";
+      const accept=safeText("button","Accept","primary");accept.type="button";
+      const decline=safeText("button","Decline");decline.type="button";decline.style.cssText="border:1px solid #d8e0e8;background:white;color:#536276;padding:9px 14px;border-radius:10px";
+      accept.addEventListener("click",()=>respondFriendRequest(item.id,"accepted",accept,decline));
+      decline.addEventListener("click",()=>respondFriendRequest(item.id,"declined",accept,decline));
+      actions.append(accept,decline);row.append(name,actions);list.append(row);
+    }
+  }catch(error){console.error(error);list.textContent="Friend requests could not load. Check Firestore rules.";}
+}
+async function respondFriendRequest(id,status,accept,decline){
+  accept.disabled=true;decline.disabled=true;
+  try{
+    await updateDoc(doc(db,"friendRequests",id),{status});
+    toast(status==="accepted"?"Friend request accepted.":"Friend request declined.");
+    loadFriendRequests();
+  }catch(error){console.error(error);accept.disabled=false;decline.disabled=false;toast("Could not update this request.");}
 }
 async function toggleLike(postId,liked,button){
   if(!currentUser)return;
