@@ -303,7 +303,23 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
   auth=getAuth(app);
   db=getFirestore(app);
   storage=getStorage(app);
-  onAuthStateChanged(auth,user=>{showAuthError("");setSignedIn(user);});
+  async function ensureUserProfile(user){
+    const profileRef=doc(db,"users",user.uid);
+    const existing=await getDoc(profileRef);
+    if(!existing.exists()){
+      const displayName=user.displayName||user.email?.split("@")[0]||"Friends Book member";
+      await setDoc(profileRef,{uid:user.uid,displayName,username:(user.email||"").split("@")[0].toLowerCase(),photoUrl:user.photoURL||null,bio:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+    }
+  }
+  onAuthStateChanged(auth,async user=>{
+    if(!user){showAuthError("");setSignedIn(null);return;}
+    try{await ensureUserProfile(user);showAuthError("");setSignedIn(user);}
+    catch(error){
+      console.error("Could not prepare member profile:",error);
+      setSignedIn(null);
+      showAuthError(error.code==="permission-denied"?"Your account is signed in, but the database rules are not published yet. Please try again shortly.":"Could not finish setting up your profile. Check your connection and try again.");
+    }
+  });
   authForm.addEventListener("submit",async event=>{
     event.preventDefault();showAuthError("");
     const email=$("authEmail").value.trim(),password=$("authPassword").value;
@@ -322,7 +338,7 @@ if(firebaseConfig.appId==="PASTE_FIREBASE_WEB_APP_ID_HERE"){
         await signInWithEmailAndPassword(auth,email,password);
       }
     }catch(error){
-      const messages={"auth/email-already-in-use":"This email is already registered.","auth/invalid-email":"Enter a valid email address.","auth/weak-password":"Choose a stronger password.","auth/invalid-credential":"Email or password is incorrect.","auth/operation-not-allowed":"Enable Email/Password sign-in in Firebase Authentication.","permission-denied":"Firestore rules blocked profile creation. Publish the repository rules."};
+      const messages={"auth/email-already-in-use":"This email already has an account. Choose Sign in instead.","auth/invalid-email":"Enter a valid email address.","auth/weak-password":"Choose a stronger password with at least 6 characters.","auth/invalid-credential":"Email or password is incorrect.","auth/operation-not-allowed":"Email/password sign-in is not enabled in Firebase Authentication.","auth/unauthorized-domain":"This website domain is not authorized in Firebase Authentication. Add friends-book-9c249.web.app under Authentication > Settings > Authorized domains.","auth/network-request-failed":"Network connection failed. Check your internet and try again.","auth/too-many-requests":"Too many attempts. Wait a little and try again.","auth/user-disabled":"This account has been disabled. Contact the site administrator.","permission-denied":"Your account was created, but Firestore rules blocked profile setup. The database rules need to be published."};
       showAuthError(messages[error.code]||error.message||"Could not complete sign-in.");
     }finally{$("authSubmit").disabled=false;}
   });
