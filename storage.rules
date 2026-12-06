@@ -1,3 +1,4 @@
+// FriendsBook Firebase Storage access rules. Keep profile and story uploads owner-only.
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
