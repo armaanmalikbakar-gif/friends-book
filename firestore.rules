@@ -86,7 +86,11 @@ service cloud.firestore {
     }
 
     match /friendships/{pairId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      // Allow checking whether a deterministic friendship document exists.
+      // Existing friendship data remains visible only to its two members.
+      allow get: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.memberIds);
+      allow list: if signedIn() && request.auth.uid in resource.data.memberIds;
       allow create: if signedIn()
         && request.resource.data.memberIds is list
         && request.resource.data.memberIds.size() == 2
@@ -100,7 +104,13 @@ service cloud.firestore {
     }
 
     match /conversations/{conversationId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.memberIds
+      // A member may check for their deterministic conversation before creating it.
+      // Existing conversations are readable only by members who have not blocked each other.
+      allow get: if signedIn()
+        && (resource == null
+          || (request.auth.uid in resource.data.memberIds
+            && notBlocked(resource.data.memberIds[0], resource.data.memberIds[1])));
+      allow list: if signedIn() && request.auth.uid in resource.data.memberIds
         && notBlocked(resource.data.memberIds[0], resource.data.memberIds[1]);
       allow create: if signedIn()
         && request.resource.data.memberIds is list
@@ -267,7 +277,13 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
     match /blocks/{blockId} {
-      allow read: if signedIn() && resource.data.blockerUid == request.auth.uid;
+      // Either participant may check a specific block relationship; only the blocker
+      // may list their own blocked-user records.
+      allow get: if signedIn()
+        && (resource == null
+          || request.auth.uid == resource.data.blockerUid
+          || request.auth.uid == resource.data.blockedUid);
+      allow list: if signedIn() && resource.data.blockerUid == request.auth.uid;
       allow create: if signedIn()
         && request.resource.data.blockerUid == request.auth.uid
         && request.resource.data.blockedUid is string
