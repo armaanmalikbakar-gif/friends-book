@@ -1,0 +1,25 @@
+name: Deploy FriendsBook Storage rules
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "storage.rules"
+      - ".github/workflows/deploy-storage-rules.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy-storage-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FRIENDS_BOOK_9C249 }}
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+      - name: Deploy Storage security rules
+        run: firebase deploy --only storage --project friends-book-9c249 --non-interactive
