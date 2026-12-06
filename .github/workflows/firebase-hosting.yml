@@ -34,5 +34,5 @@ jobs:
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
 
-      - name: Deploy Hosting and reviewed Firebase rules
-        run: firebase deploy --only hosting,firestore:rules,storage --project friends-book-9c249 --non-interactive
+      - name: Deploy Hosting and Firestore rules (Storage deferred until bucket is initialized)
+        run: firebase deploy --only hosting,firestore:rules --project friends-book-9c249 --non-interactive
